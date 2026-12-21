@@ -45,9 +45,6 @@ import {
   Undo2,
   Upload,
   X,
-  api,
-  EmptyText,
-  FIELDS,
   todayLocalISO,
   isISODate,
   clampDay,
@@ -60,6 +57,12 @@ import {
   daysBetweenISO,
   invoiceCycleFor,
   invoiceCycleForMonth,
+  MAX_ATTACHMENT_BYTES,
+  buildBackupFile,
+  analyzeImport,
+  api,
+  EmptyText,
+  FIELDS,
   formatBRL,
   parseBRLToCents,
   centsToInput,
@@ -68,9 +71,12 @@ import {
   accountForecastBalanceUntil,
   accountForecastBalance,
   unattributedInvoiceRemainingUntil,
+  invoiceMonthOf,
+  transactionMonth,
+  transactionDisplayDate,
+  cardInvoiceDueDate,
   monthSummary,
   pendingTransactions,
-  invoiceMonthOf,
   invoiceSummary,
   cardInvoices,
   invoiceObligations,
@@ -80,8 +86,8 @@ import {
   anticipatableInstallments,
   distributeAnticipationDiscount,
   groupSummary
-} from "./chunk-6wwyjaey.js";
-__chunks(import.meta.url,["ev7p2n7w","1qktfgqc","6wwyjaey"],[["./app.js",2],["./chunk-1qktfgqc.js",2],["./chunk-6wwyjaey.js"]],0);
+} from "./chunk-0x0vzz5e.js";
+__chunks(import.meta.url,["tb8m05r3","7aktjscn","0x0vzz5e"],[["./app.js",2],["./chunk-7aktjscn.js",2],["./chunk-0x0vzz5e.js"]],0);
 
 // ../../../../ts-spaces/financas-v2/node_modules/scheduler/cjs/scheduler.production.js
 var exports_scheduler_production = {};
@@ -12733,7 +12739,7 @@ function effectiveBudget(month, budgets, categoryId) {
     inheritedFromMonth: own ? null : latest.month
   };
 }
-function budgetSummary(month, budgets, transactions, personId) {
+function budgetSummary(month, budgets, transactions, cards, personId) {
   const effectiveByCategory = new Map;
   for (const budget of budgets) {
     if (budget.month > month || effectiveByCategory.has(budget.categoryId)) {
@@ -12755,7 +12761,7 @@ function budgetSummary(month, budgets, transactions, personId) {
   for (const tx of transactions) {
     if (tx.type !== "despesa" || tx.status === "cancelado")
       continue;
-    if (monthKey(tx.competenceDate) !== month)
+    if (transactionMonth(tx, cards) !== month)
       continue;
     const acc = accFor(tx.categoryId ?? null);
     acc.household += tx.amountCents;
@@ -13039,994 +13045,6 @@ function buildNotices(transactions, cards, invoicePayments, todayISO, settings, 
   });
 }
 
-// src/core/backup.ts
-var BACKUP_APP = "financas-v2";
-var BACKUP_FORMAT_VERSION = 1;
-var MAX_ATTACHMENT_BYTES = 5 * 1024 * 1024;
-var ATTACHMENT_MIME_TYPES = [
-  "image/jpeg",
-  "image/png",
-  "image/webp",
-  "image/gif",
-  "application/pdf"
-];
-var DEFAULT_BACKUP_NOTIFICATION_SETTINGS = {
-  dueSoonDays: 3,
-  notifyDueSoon: true,
-  notifyOverdue: true,
-  notifyClosing: true,
-  notifyInvoiceDue: true
-};
-function backupCounts(data) {
-  return {
-    accounts: data.accounts.length,
-    people: data.people.length,
-    categories: data.categories.length,
-    subcategories: data.subcategories.length,
-    cards: data.cards.length,
-    transactions: data.transactions.length,
-    invoicePayments: data.invoicePayments.length,
-    budgets: data.budgets.length,
-    history: data.history.length,
-    attachments: data.attachments.length,
-    recurrences: data.recurrences.length,
-    goals: data.goals.length
-  };
-}
-function buildBackupFile(data, exportedAt) {
-  return { app: BACKUP_APP, formatVersion: BACKUP_FORMAT_VERSION, exportedAt, data };
-}
-var isRecord = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
-var isInt = (value) => typeof value === "number" && Number.isInteger(value);
-var isMonthKey = (value) => typeof value === "string" && /^\d{4}-(0[1-9]|1[0-2])$/.test(value);
-var isColor = (value) => typeof value === "string" && /^#[0-9a-fA-F]{6}$/.test(value);
-function base64ByteLength(dataBase64) {
-  const clean = dataBase64.replace(/\s/g, "");
-  const padding = clean.endsWith("==") ? 2 : clean.endsWith("=") ? 1 : 0;
-  return Math.floor(clean.length * 3 / 4) - padding;
-}
-var LIMITS = {
-  accounts: 200,
-  people: 500,
-  categories: 500,
-  subcategories: 2000,
-  cards: 200,
-  transactions: 50000,
-  invoicePayments: 1e4,
-  budgets: 1e4,
-  history: 1e5,
-  attachments: 2000,
-  recurrences: 2000,
-  goals: 2000
-};
-function validateBackupData(data) {
-  const errors = [];
-  const counts = backupCounts(data);
-  Object.keys(LIMITS).forEach((key) => {
-    if (counts[key] > LIMITS[key]) {
-      errors.push(`Quantidade de ${key} acima do limite (${LIMITS[key]}).`);
-    }
-  });
-  const checkIds = (label, ids) => {
-    const seen = new Set;
-    for (const id of ids) {
-      if (!id || typeof id !== "string")
-        errors.push(`${label} com ID inválido.`);
-      else if (seen.has(id))
-        errors.push(`${label} com ID duplicado: ${id}.`);
-      seen.add(id);
-    }
-    return seen;
-  };
-  const accountIds = checkIds("Conta", data.accounts.map((a) => a.id));
-  const peopleIds = checkIds("Pessoa", data.people.map((p) => p.id));
-  const categoryIds = checkIds("Categoria", data.categories.map((c) => c.id));
-  const subcategoryIds = checkIds("Subcategoria", data.subcategories.map((s) => s.id));
-  const cardIds = checkIds("Cartão", data.cards.map((c) => c.id));
-  const transactionIds = checkIds("Lançamento", data.transactions.map((t) => t.id));
-  const paymentIds = checkIds("Pagamento de fatura", data.invoicePayments.map((p) => p.id));
-  checkIds("Orçamento", data.budgets.map((b) => b.id));
-  checkIds("Evento de histórico", data.history.map((h) => h.id));
-  checkIds("Comprovante", data.attachments.map((a) => a.id));
-  const recurrenceIds = checkIds("Recorrência", data.recurrences.map((r) => r.id));
-  const goalIds = checkIds("Meta", data.goals.map((g) => g.id));
-  checkIds("Movimento de meta", data.goalMovements.map((m) => m.id));
-  for (const account of data.accounts) {
-    if (!account.name?.trim())
-      errors.push("Conta sem nome.");
-    if (!["banco", "carteira", "outro"].includes(account.type)) {
-      errors.push(`Conta “${account.name}” com tipo inválido.`);
-    }
-    if (!isInt(account.initialBalanceCents)) {
-      errors.push(`Conta “${account.name}” com saldo inicial inválido.`);
-    }
-    if (!isISODate(account.initialDate ?? "")) {
-      errors.push(`Conta “${account.name}” com data do saldo inicial inválida.`);
-    }
-    if (!isColor(account.color))
-      errors.push(`Conta “${account.name}” com cor inválida.`);
-  }
-  for (const sub of data.subcategories) {
-    if (!categoryIds.has(sub.categoryId)) {
-      errors.push(`Subcategoria “${sub.name}” aponta para categoria inexistente.`);
-    }
-  }
-  for (const card of data.cards) {
-    if (!isInt(card.limitCents) || card.limitCents <= 0) {
-      errors.push(`Cartão “${card.name}” com limite inválido.`);
-    }
-    if (!isInt(card.closingDay) || card.closingDay < 1 || card.closingDay > 31) {
-      errors.push(`Cartão “${card.name}” com dia de fechamento inválido.`);
-    }
-    if (!isInt(card.dueDay) || card.dueDay < 1 || card.dueDay > 31) {
-      errors.push(`Cartão “${card.name}” com dia de vencimento inválido.`);
-    }
-    if (card.defaultAccountId && !accountIds.has(card.defaultAccountId)) {
-      errors.push(`Cartão “${card.name}” com conta padrão inexistente.`);
-    }
-  }
-  for (const tx of data.transactions) {
-    const label = `Lançamento “${tx.description || tx.id}”`;
-    if (!["receita", "despesa", "transferencia"].includes(tx.type)) {
-      errors.push(`${label} com tipo inválido.`);
-    }
-    if (!tx.description?.trim())
-      errors.push("Lançamento sem descrição.");
-    if (!isInt(tx.amountCents) || tx.amountCents === 0 || tx.amountCents < 0 && !(tx.cardId && tx.type === "despesa")) {
-      errors.push(`${label} com valor inválido (centavos inteiros, diferente de zero).`);
-    }
-    if (!isISODate(tx.competenceDate ?? ""))
-      errors.push(`${label} com competência inválida.`);
-    if (tx.purchaseDate != null && !isISODate(tx.purchaseDate)) {
-      errors.push(`${label} com data da compra inválida.`);
-    }
-    if (tx.invoiceMonth != null && !isMonthKey(tx.invoiceMonth)) {
-      errors.push(`${label} com fatura de destino inválida.`);
-    }
-    if (tx.dueDate !== null && !isISODate(tx.dueDate))
-      errors.push(`${label} com vencimento inválido.`);
-    if (tx.paymentDate !== null && !isISODate(tx.paymentDate)) {
-      errors.push(`${label} com data de pagamento inválida.`);
-    }
-    if (!["pendente", "liquidado", "cancelado"].includes(tx.status)) {
-      errors.push(`${label} com status inválido.`);
-    }
-    if (tx.personId && !peopleIds.has(tx.personId))
-      errors.push(`${label} com pessoa inexistente.`);
-    if (tx.categoryId && !categoryIds.has(tx.categoryId)) {
-      errors.push(`${label} com categoria inexistente.`);
-    }
-    if (tx.subcategoryId) {
-      if (!subcategoryIds.has(tx.subcategoryId)) {
-        errors.push(`${label} com subcategoria inexistente.`);
-      } else {
-        const sub = data.subcategories.find((s) => s.id === tx.subcategoryId);
-        if (sub && sub.categoryId !== tx.categoryId) {
-          errors.push(`${label} com subcategoria de outra categoria.`);
-        }
-      }
-    }
-    if (tx.accountId && !accountIds.has(tx.accountId))
-      errors.push(`${label} com conta inexistente.`);
-    if (tx.destinationAccountId && !accountIds.has(tx.destinationAccountId)) {
-      errors.push(`${label} com conta de destino inexistente.`);
-    }
-    if (tx.cardId && !cardIds.has(tx.cardId))
-      errors.push(`${label} com cartão inexistente.`);
-    if (tx.recurrenceId && !recurrenceIds.has(tx.recurrenceId)) {
-      errors.push(`${label} com recorrência inexistente.`);
-    }
-    if (tx.recurrenceMonth != null && !isMonthKey(tx.recurrenceMonth)) {
-      errors.push(`${label} com mês de ocorrência inválido.`);
-    }
-    if (tx.type === "transferencia") {
-      if (!tx.accountId || !tx.destinationAccountId || tx.accountId === tx.destinationAccountId) {
-        errors.push(`${label}: transferência precisa de origem e destino diferentes.`);
-      }
-    } else if (tx.cardId) {
-      if (tx.type !== "despesa")
-        errors.push(`${label}: compra no cartão é sempre despesa.`);
-    } else if (!tx.accountId) {
-      errors.push(`${label} sem conta.`);
-    }
-  }
-  for (const payment of data.invoicePayments) {
-    if (!cardIds.has(payment.cardId))
-      errors.push("Pagamento de fatura com cartão inexistente.");
-    if (!accountIds.has(payment.accountId))
-      errors.push("Pagamento de fatura com conta inexistente.");
-    if (!isMonthKey(payment.competenceMonth))
-      errors.push("Pagamento de fatura com mês inválido.");
-    if (!isInt(payment.amountCents) || payment.amountCents <= 0) {
-      errors.push("Pagamento de fatura com valor inválido.");
-    }
-    if (!isISODate(payment.paymentDate ?? ""))
-      errors.push("Pagamento de fatura com data inválida.");
-  }
-  const budgetKeys = new Set;
-  for (const budget of data.budgets) {
-    if (!categoryIds.has(budget.categoryId))
-      errors.push("Orçamento com categoria inexistente.");
-    if (!isMonthKey(budget.month))
-      errors.push("Orçamento com mês inválido.");
-    if (!isInt(budget.limitCents) || budget.limitCents < 0) {
-      errors.push("Orçamento com meta inválida.");
-    }
-    const key = `${budget.categoryId}|${budget.month}`;
-    if (budgetKeys.has(key))
-      errors.push("Dois orçamentos para a mesma categoria no mesmo mês.");
-    budgetKeys.add(key);
-  }
-  const attachmentLinks = new Set;
-  for (const attachment of data.attachments) {
-    if (!ATTACHMENT_MIME_TYPES.includes(attachment.mimeType)) {
-      errors.push(`Comprovante “${attachment.fileName}” com tipo não aceito (${attachment.mimeType}).`);
-    }
-    if (!/^[A-Za-z0-9+/=\s]+$/.test(attachment.dataBase64 ?? "")) {
-      errors.push(`Comprovante “${attachment.fileName}” com conteúdo inválido.`);
-    } else if (base64ByteLength(attachment.dataBase64) > MAX_ATTACHMENT_BYTES) {
-      errors.push(`Comprovante “${attachment.fileName}” acima de 5 MB.`);
-    }
-    const targetExists = attachment.linkType === "transaction" ? transactionIds.has(attachment.linkId) : attachment.linkType === "invoice_payment" ? paymentIds.has(attachment.linkId) : false;
-    if (!targetExists) {
-      errors.push(`Comprovante “${attachment.fileName}” vinculado a item inexistente.`);
-    }
-    const linkKey = `${attachment.linkType}|${attachment.linkId}`;
-    if (attachmentLinks.has(linkKey)) {
-      errors.push("Dois comprovantes para o mesmo item (vale um por lançamento/pagamento).");
-    }
-    attachmentLinks.add(linkKey);
-  }
-  const occurrenceKeys = new Set;
-  for (const tx of data.transactions) {
-    if (!tx.recurrenceId || !tx.recurrenceMonth)
-      continue;
-    const key = `${tx.recurrenceId}|${tx.recurrenceMonth}`;
-    if (occurrenceKeys.has(key)) {
-      errors.push("Duas ocorrências da mesma recorrência no mesmo mês.");
-    }
-    occurrenceKeys.add(key);
-  }
-  for (const recurrence of data.recurrences) {
-    const label = `Recorrência “${recurrence.description || recurrence.id}”`;
-    if (!["receita", "despesa"].includes(recurrence.type))
-      errors.push(`${label} com tipo inválido.`);
-    if (!recurrence.description?.trim())
-      errors.push("Recorrência sem descrição.");
-    if (!isInt(recurrence.amountCents) || recurrence.amountCents <= 0)
-      errors.push(`${label} com valor inválido.`);
-    if (!isInt(recurrence.dueDay) || recurrence.dueDay < 1 || recurrence.dueDay > 31)
-      errors.push(`${label} com dia de vencimento inválido.`);
-    if (!isISODate(recurrence.startDate ?? ""))
-      errors.push(`${label} com início inválido.`);
-    if (recurrence.endDate !== null && !isISODate(recurrence.endDate))
-      errors.push(`${label} com fim inválido.`);
-    if (recurrence.endDate && recurrence.endDate < recurrence.startDate)
-      errors.push(`${label} com fim antes do início.`);
-    if (!["ativa", "pausada", "encerrada"].includes(recurrence.status))
-      errors.push(`${label} com status inválido.`);
-    if (recurrence.generationFromMonth !== null && !isMonthKey(recurrence.generationFromMonth))
-      errors.push(`${label} com piso de geração inválido.`);
-    if (!Array.isArray(recurrence.excludedMonths) || recurrence.excludedMonths.some((m) => !isMonthKey(m)))
-      errors.push(`${label} com meses excluídos inválidos.`);
-    if (recurrence.personId && !peopleIds.has(recurrence.personId))
-      errors.push(`${label} com pessoa inexistente.`);
-    if (recurrence.categoryId && !categoryIds.has(recurrence.categoryId))
-      errors.push(`${label} com categoria inexistente.`);
-    if (recurrence.subcategoryId) {
-      const sub = data.subcategories.find((entry) => entry.id === recurrence.subcategoryId);
-      if (!sub || sub.categoryId !== recurrence.categoryId)
-        errors.push(`${label} com subcategoria inválida.`);
-    }
-    if (recurrence.cardId) {
-      if (!cardIds.has(recurrence.cardId))
-        errors.push(`${label} com cartão inexistente.`);
-      if (recurrence.type !== "despesa")
-        errors.push(`${label}: recorrência no cartão é sempre despesa.`);
-    } else if (!recurrence.accountId || !accountIds.has(recurrence.accountId)) {
-      errors.push(`${label} sem conta válida.`);
-    }
-  }
-  for (const goal of data.goals) {
-    if (!goal.name?.trim())
-      errors.push("Meta sem nome.");
-    if (!isInt(goal.targetCents) || goal.targetCents <= 0)
-      errors.push(`Meta “${goal.name}” com alvo inválido.`);
-    if (goal.deadline !== null && !isISODate(goal.deadline))
-      errors.push(`Meta “${goal.name}” com prazo inválido.`);
-    if (goal.accountId && !accountIds.has(goal.accountId))
-      errors.push(`Meta “${goal.name}” com conta inexistente.`);
-    if (!isColor(goal.color))
-      errors.push(`Meta “${goal.name}” com cor inválida.`);
-  }
-  for (const movement of data.goalMovements) {
-    if (!goalIds.has(movement.goalId))
-      errors.push("Movimento de meta com meta inexistente.");
-    if (!["guardar", "retirar"].includes(movement.kind))
-      errors.push("Movimento de meta com tipo inválido.");
-    if (!isInt(movement.amountCents) || movement.amountCents <= 0)
-      errors.push("Movimento de meta com valor inválido.");
-    if (!isISODate(movement.date ?? ""))
-      errors.push("Movimento de meta com data inválida.");
-  }
-  const settings = data.notificationSettings;
-  if (!settings || !isInt(settings.dueSoonDays) || settings.dueSoonDays < 0 || settings.dueSoonDays > 30 || typeof settings.notifyDueSoon !== "boolean" || typeof settings.notifyOverdue !== "boolean" || typeof settings.notifyClosing !== "boolean" || typeof settings.notifyInvoiceDue !== "boolean") {
-    errors.push("Configurações de notificação inválidas.");
-  }
-  if (data.learnedDescriptions !== undefined && (!Array.isArray(data.learnedDescriptions) || data.learnedDescriptions.some((entry) => !entry.id || !entry.label?.trim() || !entry.normalized?.trim()))) {
-    errors.push("Descrições reconhecidas do importador inválidas.");
-  }
-  if (!Array.isArray(data.dismissedNotices) || data.dismissedNotices.some((key) => typeof key !== "string" || key.length > 300)) {
-    errors.push("Avisos dispensados inválidos.");
-  }
-  for (const event of data.history) {
-    if (!event.title?.trim())
-      errors.push("Evento de histórico sem título.");
-    if (!event.createdAt || Number.isNaN(Date.parse(event.createdAt))) {
-      errors.push(`Evento de histórico “${event.title}” com data inválida.`);
-    }
-  }
-  return [...new Set(errors)].slice(0, 30);
-}
-var emptyData = () => ({
-  accounts: [],
-  people: [],
-  categories: [],
-  subcategories: [],
-  cards: [],
-  transactions: [],
-  invoicePayments: [],
-  budgets: [],
-  history: [],
-  attachments: [],
-  recurrences: [],
-  goals: [],
-  goalMovements: [],
-  notificationSettings: { ...DEFAULT_BACKUP_NOTIFICATION_SETTINGS },
-  dismissedNotices: [],
-  learnedDescriptions: [],
-  seededExample: false
-});
-function analyzeImport(raw) {
-  if (!isRecord(raw)) {
-    return {
-      source: "desconhecido",
-      errors: ["O arquivo não é um backup reconhecido (esperado um JSON de backup da v2 ou da v1)."],
-      warnings: [],
-      unmappedFields: [],
-      counts: null,
-      data: null
-    };
-  }
-  if (raw.app === BACKUP_APP) {
-    if (raw.formatVersion !== BACKUP_FORMAT_VERSION) {
-      return {
-        source: "v2",
-        errors: [
-          `Versão de formato não suportada: ${String(raw.formatVersion)} (esta versão lê a ${BACKUP_FORMAT_VERSION}).`
-        ],
-        warnings: [],
-        unmappedFields: [],
-        counts: null,
-        data: null
-      };
-    }
-    if (!isRecord(raw.data)) {
-      return {
-        source: "v2",
-        errors: ["Backup da v2 sem a seção de dados."],
-        warnings: [],
-        unmappedFields: [],
-        counts: null,
-        data: null
-      };
-    }
-    const data = normalizeV2Data(raw.data);
-    const errors = validateBackupData(data);
-    return {
-      source: "v2",
-      errors,
-      warnings: errors.length === 0 ? ["Backup da v2 reconhecido. A importação substitui todos os dados atuais pelos do arquivo."] : [],
-      unmappedFields: Object.keys(raw.data).filter((key) => !(key in emptyData())),
-      counts: backupCounts(data),
-      data: errors.length === 0 ? data : null
-    };
-  }
-  return convertV1(raw);
-}
-function normalizeV2Data(raw) {
-  const arr = (value) => Array.isArray(value) ? value : [];
-  const rawSettings = isRecord(raw.notificationSettings) ? raw.notificationSettings : {};
-  return {
-    accounts: arr(raw.accounts),
-    people: arr(raw.people),
-    categories: arr(raw.categories),
-    subcategories: arr(raw.subcategories),
-    cards: arr(raw.cards),
-    transactions: arr(raw.transactions).map((tx) => ({
-      ...tx,
-      purchaseDate: tx.purchaseDate ?? null,
-      invoiceMonth: tx.invoiceMonth ?? null,
-      recurrenceId: tx.recurrenceId ?? null,
-      recurrenceMonth: tx.recurrenceMonth ?? null
-    })),
-    invoicePayments: arr(raw.invoicePayments),
-    budgets: arr(raw.budgets),
-    history: arr(raw.history),
-    attachments: arr(raw.attachments),
-    recurrences: arr(raw.recurrences).map((recurrence) => ({
-      ...recurrence,
-      endDate: recurrence.endDate ?? null,
-      generationFromMonth: recurrence.generationFromMonth ?? null,
-      excludedMonths: Array.isArray(recurrence.excludedMonths) ? recurrence.excludedMonths : []
-    })),
-    goals: arr(raw.goals),
-    goalMovements: arr(raw.goalMovements),
-    notificationSettings: {
-      ...DEFAULT_BACKUP_NOTIFICATION_SETTINGS,
-      ...rawSettings
-    },
-    dismissedNotices: arr(raw.dismissedNotices),
-    learnedDescriptions: arr(raw.learnedDescriptions),
-    seededExample: raw.seededExample === true
-  };
-}
-var PALETTE = ["#8b5cf6", "#34d399", "#38bdf8", "#f59e0b", "#fb7185", "#f472b6", "#a3e635"];
-function pick(row, aliases) {
-  for (const alias of aliases) {
-    if (row[alias] !== undefined && row[alias] !== null && row[alias] !== "") {
-      return row[alias];
-    }
-  }
-  return;
-}
-function asArray(value) {
-  return Array.isArray(value) ? value.filter(isRecord) : [];
-}
-function firstArray(raw, aliases) {
-  for (const alias of aliases) {
-    if (Array.isArray(raw[alias]))
-      return { rows: asArray(raw[alias]), key: alias };
-  }
-  return { rows: [], key: null };
-}
-function moneyToCents(row, aliases) {
-  const cents = pick(row, ["valorCentavos", "amountCents", "centavos"]);
-  if (typeof cents === "number" && Number.isFinite(cents))
-    return Math.round(cents);
-  const value = pick(row, aliases);
-  if (typeof value === "number" && Number.isFinite(value))
-    return Math.round(value * 100);
-  if (typeof value === "string") {
-    const normalized = value.replace(/[R$\s]/g, "").replace(/\.(?=\d{3})/g, "").replace(",", ".");
-    const parsed = Number(normalized);
-    if (Number.isFinite(parsed))
-      return Math.round(parsed * 100);
-  }
-  return null;
-}
-function dateToISO(value) {
-  if (typeof value !== "string" || !value.trim())
-    return null;
-  const text = value.trim();
-  const iso = /^(\d{4})-(\d{2})-(\d{2})/.exec(text);
-  if (iso) {
-    const candidate = `${iso[1]}-${iso[2]}-${iso[3]}`;
-    return isISODate(candidate) ? candidate : null;
-  }
-  const br = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(text);
-  if (br) {
-    const candidate = `${br[3]}-${br[2]}-${br[1]}`;
-    return isISODate(candidate) ? candidate : null;
-  }
-  return null;
-}
-function monthToKey(row) {
-  const direct = pick(row, ["mes", "month", "competencia", "mesAno", "referencia"]);
-  if (typeof direct === "string") {
-    if (/^\d{4}-\d{2}$/.test(direct))
-      return direct;
-    const br = /^(\d{2})\/(\d{4})$/.exec(direct);
-    if (br)
-      return `${br[2]}-${br[1]}`;
-    const iso = dateToISO(direct);
-    if (iso)
-      return iso.slice(0, 7);
-  }
-  const month = pick(row, ["mesNumero", "monthNumber"]);
-  const year = pick(row, ["ano", "year"]);
-  if (typeof month === "number" && typeof year === "number" && month >= 1 && month <= 12) {
-    return `${year}-${month.toString().padStart(2, "0")}`;
-  }
-  return null;
-}
-var KNOWN_V1_FIELDS = {
-  pessoas: ["id", "nome", "name", "arquivada", "arquivado", "archived", "ativa", "ativo"],
-  categorias: ["id", "nome", "name", "icone", "icon", "cor", "color", "arquivada", "arquivado", "archived", "subcategorias", "subcategories"],
-  subcategorias: ["id", "nome", "name", "categoriaId", "categoryId", "arquivada", "arquivado", "archived"],
-  cartoes: ["id", "nome", "name", "limite", "limiteTotal", "limit", "limiteAtual", "diaFechamento", "fechamento", "closingDay", "diaVencimento", "vencimento", "dueDay", "cor", "color", "arquivado", "archived"],
-  receitas: ["id", "valor", "data", "pessoaId", "descricao", "timestamp", "createdAt"],
-  despesas: ["id", "data", "valor", "descricao", "categoriaId", "subcategoriaId", "pessoaId", "formaPagamento", "pago", "cartaoId", "parcelas", "parcelaAtual", "grupoParcelas"],
-  pagamentosFatura: ["id", "cartaoId", "ano", "mes", "valor", "dataPagamento"],
-  transacoes: ["id", "descricao", "description", "titulo", "title", "valor", "amount", "value", "valorCentavos", "amountCents", "centavos", "tipo", "type", "data", "date", "dataCompetencia", "competencia", "dataVencimento", "vencimento", "dueDate", "dataPagamento", "pagamento", "paymentDate", "pago", "liquidado", "status", "situacao", "pessoaId", "personId", "categoriaId", "categoryId", "subcategoriaId", "subcategoryId", "cartaoId", "cardId", "grupoId", "groupId", "parcelamentoId", "grupo", "grupoParcelas", "formaPagamento", "parcelaAtual", "numeroParcela", "installmentNumber", "totalParcelas", "parcelas", "installmentTotal", "faturaMes", "mesFatura", "competenciaFatura", "contaId", "accountId", "createdAt"],
-  orcamentos: ["id", "categoriaId", "categoryId", "mes", "month", "competencia", "mesAno", "referencia", "mesNumero", "monthNumber", "ano", "year", "valor", "limite", "meta", "amount", "valorLimite", "valorCentavos", "amountCents", "centavos"],
-  comprovantes: ["id", "transacaoId", "lancamentoId", "transactionId", "faturaId", "pagamentoId", "pagamentoFaturaId", "invoicePaymentId", "referenciaId", "nomeArquivo", "fileName", "nome", "name", "tipo", "mimeType", "mime", "dados", "base64", "dataUrl", "conteudo", "dataBase64", "arquivo", "dataUpload", "tamanho", "size", "sizeBytes"],
-  historico: ["id", "descricao", "description", "titulo", "title", "acao", "action", "data", "dataHora", "createdAt", "valor", "amount", "valorCentavos", "amountCents", "centavos"]
-};
-function convertV1(raw) {
-  const warnings = [];
-  const unmapped = new Set;
-  let root = raw;
-  for (const wrapper of ["dados", "data", "backup"]) {
-    if (isRecord(raw[wrapper]) && !Array.isArray(raw[wrapper])) {
-      const inner = raw[wrapper];
-      const looksLikeV1 = [
-        "receitas",
-        "despesas",
-        "pessoas",
-        "categorias",
-        "cartoes",
-        "transacoes",
-        "lancamentos"
-      ].some((key) => Array.isArray(inner[key]));
-      if (looksLikeV1) {
-        root = inner;
-        warnings.push(`Backup da v1 reconhecido dentro da seção “${wrapper}”.`);
-      }
-      break;
-    }
-  }
-  const peopleSrc = firstArray(root, ["pessoas", "people"]);
-  const categoriesSrc = firstArray(root, ["categorias", "categories"]);
-  const subcategoriesSrc = firstArray(root, ["subcategorias", "subcategories"]);
-  const cardsSrc = firstArray(root, ["cartoes", "cards", "cartões"]);
-  const receitasSrc = firstArray(root, ["receitas"]);
-  const despesasSrc = firstArray(root, ["despesas"]);
-  const transactionsSrc = firstArray(root, ["transacoes", "lancamentos", "transactions", "transações", "lançamentos"]);
-  const pagamentosSrc = firstArray(root, ["pagamentosFatura", "pagamentos_fatura"]);
-  const budgetsSrc = firstArray(root, ["orcamentos", "budgets", "metas", "orçamentos"]);
-  const attachmentsSrc = firstArray(root, ["comprovantes", "anexos", "attachments"]);
-  const historySrc = firstArray(root, ["historico", "history", "historicoGeral", "histórico"]);
-  const recognizedTop = new Set([peopleSrc, categoriesSrc, subcategoriesSrc, cardsSrc, receitasSrc, despesasSrc, transactionsSrc, pagamentosSrc, budgetsSrc, attachmentsSrc, historySrc].map((src) => src.key).filter(Boolean));
-  for (const key of Object.keys(root)) {
-    if (!recognizedTop.has(key) && !["versao", "versaoApp", "versaoDB", "version", "exportadoEm", "exportedAt", "dataExportacao"].includes(key)) {
-      unmapped.add(`seção “${key}”`);
-    }
-  }
-  const collectUnmapped = (label, rows) => {
-    const known = new Set(KNOWN_V1_FIELDS[label] ?? []);
-    for (const row of rows) {
-      for (const key of Object.keys(row)) {
-        if (!known.has(key))
-          unmapped.add(`${label}.${key}`);
-      }
-    }
-  };
-  collectUnmapped("pessoas", peopleSrc.rows);
-  collectUnmapped("categorias", categoriesSrc.rows);
-  collectUnmapped("subcategorias", subcategoriesSrc.rows);
-  collectUnmapped("cartoes", cardsSrc.rows);
-  collectUnmapped("receitas", receitasSrc.rows);
-  collectUnmapped("despesas", despesasSrc.rows);
-  collectUnmapped("transacoes", transactionsSrc.rows);
-  collectUnmapped("pagamentosFatura", pagamentosSrc.rows);
-  collectUnmapped("orcamentos", budgetsSrc.rows);
-  collectUnmapped("comprovantes", attachmentsSrc.rows);
-  collectUnmapped("historico", historySrc.rows);
-  if (peopleSrc.rows.length === 0 && categoriesSrc.rows.length === 0 && cardsSrc.rows.length === 0 && receitasSrc.rows.length === 0 && despesasSrc.rows.length === 0 && transactionsSrc.rows.length === 0) {
-    return {
-      source: "desconhecido",
-      errors: [
-        "O arquivo não é um backup reconhecido: não achei pessoas, categorias, cartões nem transações no formato da v1, nem o cabeçalho da v2."
-      ],
-      warnings,
-      unmappedFields: [...unmapped],
-      counts: null,
-      data: null
-    };
-  }
-  const idMap = new Map;
-  const mapId = (collection, rawId) => {
-    const key = `${collection}:${String(rawId)}`;
-    let mapped = idMap.get(key);
-    if (!mapped) {
-      mapped = `v1-${collection}-${String(rawId)}`;
-      idMap.set(key, mapped);
-    }
-    return mapped;
-  };
-  const refId = (collection, rawId) => {
-    if (rawId === undefined || rawId === null || rawId === "")
-      return null;
-    return idMap.get(`${collection}:${String(rawId)}`) ?? null;
-  };
-  const isArchived = (row) => row.arquivado === true || row.arquivada === true || row.archived === true || row.ativo === false || row.ativa === false;
-  const data = emptyData();
-  peopleSrc.rows.forEach((row, index) => {
-    const name = String(pick(row, ["nome", "name"]) ?? `Pessoa ${index + 1}`);
-    data.people.push({
-      id: mapId("pessoa", row.id ?? index + 1),
-      name,
-      archived: isArchived(row)
-    });
-  });
-  categoriesSrc.rows.forEach((row, index) => {
-    const categoryId = mapId("categoria", row.id ?? index + 1);
-    const color = pick(row, ["cor", "color"]);
-    const V1_ICONS = {
-      restaurant: "cart",
-      shopping_cart: "cart",
-      checkroom: "bag",
-      directions_car: "car",
-      motorcycle: "car",
-      home: "home",
-      account_balance_wallet: "wallet",
-      favorite: "heart",
-      work: "briefcase",
-      school: "graduation"
-    };
-    const rawIcon = typeof row.icone === "string" ? row.icone : typeof row.icon === "string" ? row.icon : "tag";
-    data.categories.push({
-      id: categoryId,
-      name: String(pick(row, ["nome", "name"]) ?? `Categoria ${index + 1}`),
-      icon: V1_ICONS[rawIcon] ?? rawIcon,
-      color: isColor(color) ? color : PALETTE[index % PALETTE.length] ?? "#8b5cf6",
-      archived: isArchived(row)
-    });
-    const nested = asArray(row.subcategorias ?? row.subcategories);
-    nested.forEach((sub, subIndex) => {
-      data.subcategories.push({
-        id: mapId("subcategoria", sub.id ?? `${row.id ?? index + 1}-${subIndex + 1}`),
-        categoryId,
-        name: String(pick(sub, ["nome", "name"]) ?? `Subcategoria ${subIndex + 1}`),
-        archived: isArchived(sub)
-      });
-    });
-  });
-  subcategoriesSrc.rows.forEach((row, index) => {
-    const categoryId = refId("categoria", pick(row, ["categoriaId", "categoryId"]));
-    if (!categoryId) {
-      warnings.push(`Subcategoria “${String(pick(row, ["nome", "name"]) ?? index + 1)}” sem categoria correspondente foi ignorada.`);
-      return;
-    }
-    const id = mapId("subcategoria", row.id ?? `s${index + 1}`);
-    if (data.subcategories.some((s) => s.id === id))
-      return;
-    data.subcategories.push({
-      id,
-      categoryId,
-      name: String(pick(row, ["nome", "name"]) ?? `Subcategoria ${index + 1}`),
-      archived: isArchived(row)
-    });
-  });
-  let ignoredLimiteAtual = 0;
-  cardsSrc.rows.forEach((row, index) => {
-    if (row.limiteAtual !== undefined)
-      ignoredLimiteAtual += 1;
-    const limitCents = moneyToCents(row, ["limiteTotal", "limite", "limit"]);
-    const closingDay = pick(row, ["diaFechamento", "fechamento", "closingDay"]);
-    const dueDay = pick(row, ["diaVencimento", "vencimento", "dueDay"]);
-    const name = String(pick(row, ["nome", "name"]) ?? `Cartão ${index + 1}`);
-    if (limitCents === null || limitCents <= 0) {
-      warnings.push(`Cartão “${name}” sem limite válido: entrou com limite de R$ 1,00 para você ajustar depois.`);
-    }
-    if (typeof closingDay !== "number" || typeof dueDay !== "number") {
-      warnings.push(`Cartão “${name}” sem dia de fechamento/vencimento claros: assumi fecha dia 25 e vence dia 5 — confira em Cartões.`);
-    }
-    const color = pick(row, ["cor", "color"]);
-    data.cards.push({
-      id: mapId("cartao", row.id ?? index + 1),
-      name,
-      limitCents: limitCents !== null && limitCents > 0 ? limitCents : 100,
-      closingDay: typeof closingDay === "number" ? Math.min(31, Math.max(1, Math.round(closingDay))) : 25,
-      dueDay: typeof dueDay === "number" ? Math.min(31, Math.max(1, Math.round(dueDay))) : 5,
-      color: isColor(color) ? color : PALETTE[index % PALETTE.length] ?? "#8b5cf6",
-      defaultAccountId: null,
-      archived: isArchived(row)
-    });
-  });
-  if (ignoredLimiteAtual > 0) {
-    warnings.push(`O campo limiteAtual da v1 foi ignorado em ${ignoredLimiteAtual} cartão(ões): na v2 o limite disponível é derivado das faturas, sem campo manual.`);
-  }
-  const importedAccountId = "v1-conta-importada";
-  let skippedTransactions = 0;
-  let skippedTransfers = 0;
-  let datetimeDates = 0;
-  let debitCount = 0;
-  let receitasSemDescricao = 0;
-  const paidCardItems = [];
-  const txRows = [
-    ...receitasSrc.rows.map((row) => ({ row, kind: "receita" })),
-    ...despesasSrc.rows.map((row) => ({ row, kind: "despesa" })),
-    ...transactionsSrc.rows.map((row) => ({ row, kind: "transacao" }))
-  ];
-  if (receitasSrc.rows.length > 0 || despesasSrc.rows.length > 0) {
-    warnings.push(`Na v1, receita e despesa são tabelas separadas: juntei ${receitasSrc.rows.length} receita(s) e ${despesasSrc.rows.length} despesa(s) como lançamentos.`);
-  }
-  txRows.forEach(({ row, kind }, index) => {
-    const rawDescription = pick(row, ["descricao", "description", "titulo", "title"]);
-    if (kind === "receita" && rawDescription === undefined)
-      receitasSemDescricao += 1;
-    const description = String(rawDescription ?? (kind === "receita" ? "Receita (importada da v1)" : "Lançamento importado da v1"));
-    const amountCents = moneyToCents(row, ["valor", "amount", "value"]);
-    const rawDate = pick(row, ["dataCompetencia", "competencia", "data", "date"]);
-    if (typeof rawDate === "string" && rawDate.includes("T"))
-      datetimeDates += 1;
-    const competenceDate = dateToISO(rawDate);
-    if (amountCents === null || amountCents === 0 || !competenceDate) {
-      skippedTransactions += 1;
-      return;
-    }
-    const rawType = String(pick(row, ["tipo", "type"]) ?? "despesa").toLowerCase();
-    const type = kind === "receita" ? "receita" : kind === "despesa" ? "despesa" : rawType.startsWith("receita") || rawType === "income" || rawType === "entrada" ? "receita" : rawType.startsWith("transfer") ? "transferencia" : "despesa";
-    if (type === "transferencia") {
-      skippedTransfers += 1;
-      return;
-    }
-    const formaPagamento = String(row.formaPagamento ?? "").toLowerCase();
-    if (kind === "despesa" && formaPagamento === "debito")
-      debitCount += 1;
-    const cardId = type === "despesa" && (kind !== "despesa" || formaPagamento === "cartao") ? refId("cartao", pick(row, ["cartaoId", "cardId"])) : null;
-    const rawStatus = String(pick(row, ["status", "situacao"]) ?? "").toLowerCase();
-    const paid = kind === "receita" || row.pago === true || row.pago === 1 || row.liquidado === true || ["pago", "liquidado", "recebido", "quitado"].includes(rawStatus);
-    const cancelled = ["cancelado", "cancelada"].includes(rawStatus);
-    const paymentDate = dateToISO(pick(row, ["dataPagamento", "pagamento", "paymentDate"]));
-    const dueDate = dateToISO(pick(row, ["dataVencimento", "vencimento", "dueDate"]));
-    const groupRaw = pick(row, ["grupoId", "groupId", "parcelamentoId", "grupo", "grupoParcelas"]);
-    const installmentNumber = pick(row, ["parcelaAtual", "numeroParcela", "installmentNumber"]);
-    const installmentTotal = pick(row, ["totalParcelas", "parcelas", "installmentTotal"]);
-    const categoryId = refId("categoria", pick(row, ["categoriaId", "categoryId"]));
-    let subcategoryId = refId("subcategoria", pick(row, ["subcategoriaId", "subcategoryId"]));
-    if (subcategoryId) {
-      const sub = data.subcategories.find((s) => s.id === subcategoryId);
-      if (!sub || sub.categoryId !== categoryId)
-        subcategoryId = null;
-    }
-    const createdAtRaw = pick(row, ["createdAt"]);
-    const tx = {
-      id: mapId(kind, row.id ?? `${kind}-${index + 1}`),
-      type,
-      description,
-      amountCents: Math.abs(amountCents),
-      competenceDate,
-      dueDate: dueDate ?? (paid || cancelled ? null : competenceDate),
-      paymentDate: paid && !cardId ? paymentDate ?? competenceDate : null,
-      status: cancelled ? "cancelado" : paid && !cardId ? "liquidado" : "pendente",
-      personId: refId("pessoa", pick(row, ["pessoaId", "personId"])),
-      categoryId: type === "receita" ? categoryId : categoryId,
-      subcategoryId,
-      accountId: cardId ? null : importedAccountId,
-      destinationAccountId: null,
-      cardId,
-      groupId: groupRaw !== undefined ? mapId("grupo", groupRaw) : null,
-      groupLabel: groupRaw !== undefined ? description : null,
-      installmentNumber: typeof installmentNumber === "number" ? installmentNumber : null,
-      installmentTotal: typeof installmentTotal === "number" ? installmentTotal : null,
-      ...typeof createdAtRaw === "string" && !Number.isNaN(Date.parse(createdAtRaw)) ? { createdAt: new Date(createdAtRaw).toISOString() } : {}
-    };
-    data.transactions.push(tx);
-    if (cardId && paid && !cancelled) {
-      const card = data.cards.find((c) => c.id === cardId);
-      const faturaMes = pick(row, ["faturaMes", "mesFatura", "competenciaFatura"]);
-      const month = typeof faturaMes === "string" && /^\d{4}-\d{2}$/.test(faturaMes) ? faturaMes : card ? invoiceCycleFor(competenceDate, card.closingDay, card.dueDay).competenceMonth : competenceDate.slice(0, 7);
-      paidCardItems.push({
-        cardId,
-        month,
-        amountCents: tx.amountCents,
-        paymentDate: paymentDate ?? dueDate ?? competenceDate
-      });
-    }
-  });
-  if (receitasSemDescricao > 0) {
-    warnings.push(`${receitasSemDescricao} receita(s) da v1 não tinham descrição (a v1 não guardava): entraram como “Receita (importada da v1)”, já liquidadas na data informada.`);
-  }
-  if (debitCount > 0) {
-    warnings.push(`${debitCount} despesa(s) no débito viraram despesa na conta importada (o débito já saiu da conta; não entra na fatura do cartão).`);
-  }
-  if (skippedTransactions > 0) {
-    warnings.push(`${skippedTransactions} lançamento(s) sem valor ou data válidos foram ignorados.`);
-  }
-  if (skippedTransfers > 0) {
-    warnings.push(`${skippedTransfers} transferência(s) da v1 foram ignoradas: como a v1 não tinha contas, não há origem/destino para mapear.`);
-  }
-  if (datetimeDates > 0) {
-    warnings.push(`${datetimeDates} data(s) vieram com hora (formato UTC da v1); usei só o dia informado, sem converter fuso. Confira lançamentos perto da virada do mês.`);
-  }
-  const realPayments = [];
-  const realPaymentKeys = new Set;
-  let skippedPayments = 0;
-  pagamentosSrc.rows.forEach((row, index) => {
-    const cardId = refId("cartao", pick(row, ["cartaoId", "cardId"]));
-    const ano = pick(row, ["ano", "year"]);
-    const mes = pick(row, ["mes", "month"]);
-    const amountCents = moneyToCents(row, ["valor", "amount"]);
-    const paymentDate = dateToISO(pick(row, ["dataPagamento", "pagamento", "paymentDate"]));
-    const month = typeof ano === "number" && typeof mes === "number" && mes >= 1 && mes <= 12 ? `${ano}-${mes.toString().padStart(2, "0")}` : monthToKey(row);
-    if (!cardId || !month || amountCents === null || amountCents <= 0 || !paymentDate) {
-      skippedPayments += 1;
-      return;
-    }
-    realPayments.push({
-      id: mapId("pagamento", row.id ?? index + 1),
-      cardId,
-      competenceMonth: month,
-      amountCents,
-      paymentDate,
-      accountId: importedAccountId
-    });
-    realPaymentKeys.add(`${cardId}|${month}`);
-  });
-  if (realPayments.length > 0) {
-    warnings.push(`${realPayments.length} pagamento(s) de fatura da v1 foram importados como pagamento de fatura na conta importada.`);
-  }
-  if (skippedPayments > 0) {
-    warnings.push(`${skippedPayments} pagamento(s) de fatura sem cartão, mês, valor ou data válidos foram ignorados.`);
-  }
-  const paymentGroups = new Map;
-  for (const item of paidCardItems) {
-    if (realPaymentKeys.has(`${item.cardId}|${item.month}`))
-      continue;
-    const key = `${item.cardId}|${item.month}`;
-    const group = paymentGroups.get(key) ?? {
-      cardId: item.cardId,
-      month: item.month,
-      total: 0,
-      lastDate: item.paymentDate
-    };
-    group.total += item.amountCents;
-    if (item.paymentDate > group.lastDate)
-      group.lastDate = item.paymentDate;
-    paymentGroups.set(key, group);
-  }
-  let paymentIndex = 0;
-  for (const group of paymentGroups.values()) {
-    paymentIndex += 1;
-    data.invoicePayments.push({
-      id: `v1-pagamento-fatura-${paymentIndex}`,
-      cardId: group.cardId,
-      competenceMonth: group.month,
-      amountCents: group.total,
-      paymentDate: group.lastDate,
-      accountId: importedAccountId
-    });
-  }
-  if (paymentGroups.size > 0) {
-    warnings.push(`Compras no cartão marcadas como pagas na v1 viraram ${paymentGroups.size} pagamento(s) de fatura na conta importada, para o limite e o saldo baterem sem duplicar despesa.`);
-  }
-  data.invoicePayments.push(...realPayments);
-  const oldestDate = data.transactions.map((tx) => tx.competenceDate).sort()[0] ?? new Date().toISOString().slice(0, 10);
-  data.accounts.push({
-    id: importedAccountId,
-    name: "Importada da v1",
-    type: "outro",
-    initialBalanceCents: 0,
-    initialDate: oldestDate,
-    color: "#8b5cf6",
-    archived: false
-  });
-  for (const card of data.cards)
-    card.defaultAccountId = importedAccountId;
-  warnings.push(`A v1 não tinha contas: criei a conta “Importada da v1” com saldo inicial zero em ${oldestDate.split("-").reverse().join("/")}. O saldo dela será o fluxo acumulado dos lançamentos importados — ajuste o saldo inicial depois, se precisar.`);
-  let skippedBudgets = 0;
-  const budgetKeys = new Set;
-  budgetsSrc.rows.forEach((row, index) => {
-    const categoryId = refId("categoria", pick(row, ["categoriaId", "categoryId"]));
-    const month = monthToKey(row);
-    const limitCents = moneyToCents(row, ["valorLimite", "valor", "limite", "meta", "amount"]);
-    if (!categoryId || !month || limitCents === null || limitCents < 0) {
-      skippedBudgets += 1;
-      return;
-    }
-    const key = `${categoryId}|${month}`;
-    if (budgetKeys.has(key)) {
-      skippedBudgets += 1;
-      return;
-    }
-    budgetKeys.add(key);
-    data.budgets.push({
-      id: mapId("orcamento", row.id ?? index + 1),
-      categoryId,
-      month,
-      limitCents
-    });
-  });
-  if (skippedBudgets > 0) {
-    warnings.push(`${skippedBudgets} orçamento(s) sem categoria, mês ou valor válidos (ou duplicados) foram ignorados.`);
-  }
-  let skippedAttachments = 0;
-  attachmentsSrc.rows.forEach((row, index) => {
-    const rawContent = pick(row, ["arquivo", "dados", "base64", "dataUrl", "conteudo", "dataBase64"]);
-    const fileName = String(pick(row, ["nomeArquivo", "fileName", "nome", "name"]) ?? `comprovante-${index + 1}`);
-    if (typeof rawContent !== "string" || !rawContent) {
-      skippedAttachments += 1;
-      return;
-    }
-    let mimeType = String(pick(row, ["mimeType", "mime", "tipo"]) ?? "");
-    let dataBase64 = rawContent;
-    const dataUrl = /^data:([^;]+);base64,(.*)$/s.exec(rawContent);
-    if (dataUrl) {
-      mimeType = dataUrl[1] ?? mimeType;
-      dataBase64 = dataUrl[2] ?? "";
-    }
-    if (!ATTACHMENT_MIME_TYPES.includes(mimeType)) {
-      skippedAttachments += 1;
-      warnings.push(`Comprovante “${fileName}” com tipo não aceito (${mimeType || "desconhecido"}) foi ignorado.`);
-      return;
-    }
-    const tipoComp = String(row.tipo ?? "").toLowerCase();
-    const txRef = pick(row, ["transacaoId", "lancamentoId", "transactionId"]);
-    const paymentRef = pick(row, ["pagamentoId", "pagamentoFaturaId", "invoicePaymentId", "faturaId"]);
-    const referenciaId = pick(row, ["referenciaId"]);
-    const linkType = txRef !== undefined || referenciaId !== undefined && tipoComp !== "fatura" ? "transaction" : "invoice_payment";
-    const linkId = txRef !== undefined ? refId("transacao", txRef) : referenciaId !== undefined && tipoComp !== "fatura" ? refId("despesa", referenciaId) ?? refId("transacao", referenciaId) : paymentRef !== undefined ? refId("pagamento", paymentRef) : referenciaId !== undefined ? refId("pagamento", referenciaId) : null;
-    if (!linkId) {
-      skippedAttachments += 1;
-      warnings.push(`Comprovante “${fileName}” sem lançamento/pagamento correspondente foi ignorado.`);
-      return;
-    }
-    if (data.attachments.some((a) => a.linkType === linkType && a.linkId === linkId)) {
-      skippedAttachments += 1;
-      warnings.push(`Comprovante “${fileName}” ignorado: o item já tem um comprovante (vale um por item).`);
-      return;
-    }
-    const sizeBytes = base64ByteLength(dataBase64);
-    if (sizeBytes > MAX_ATTACHMENT_BYTES) {
-      skippedAttachments += 1;
-      warnings.push(`Comprovante “${fileName}” acima de 5 MB foi ignorado.`);
-      return;
-    }
-    data.attachments.push({
-      id: mapId("comprovante", row.id ?? index + 1),
-      linkType,
-      linkId,
-      fileName,
-      mimeType,
-      sizeBytes,
-      dataBase64: dataBase64.replace(/\s/g, "")
-    });
-  });
-  if (skippedAttachments > 0 && attachmentsSrc.rows.length > 0) {
-    warnings.push(`${skippedAttachments} comprovante(s) da v1 não foram importados (detalhes acima).`);
-  }
-  let skippedHistory = 0;
-  historySrc.rows.forEach((row, index) => {
-    const title = pick(row, ["descricao", "description", "titulo", "title", "acao", "action"]);
-    const rawWhen = pick(row, ["dataHora", "createdAt", "data"]);
-    const when = typeof rawWhen === "string" && !Number.isNaN(Date.parse(rawWhen)) ? new Date(rawWhen).toISOString() : null;
-    if (typeof title !== "string" || !title.trim() || !when) {
-      skippedHistory += 1;
-      return;
-    }
-    data.history.push({
-      id: mapId("historico", row.id ?? index + 1),
-      kind: "importado_v1",
-      title: title.trim(),
-      detail: "Evento vindo do histórico da v1.",
-      amountCents: moneyToCents(row, ["valor", "amount"]),
-      linkType: null,
-      linkId: null,
-      cardId: null,
-      competenceMonth: null,
-      createdAt: when
-    });
-  });
-  if (historySrc.rows.length > 0) {
-    warnings.push(data.history.length > 0 ? `${data.history.length} evento(s) do histórico da v1 foram trazidos como “importado da v1”.` : "O histórico da v1 não tinha formato reconhecível e não foi importado.");
-    if (skippedHistory > 0 && data.history.length > 0) {
-      warnings.push(`${skippedHistory} evento(s) do histórico da v1 sem título/data válidos foram ignorados.`);
-    }
-  }
-  const errors = validateBackupData(data);
-  return {
-    source: "v1",
-    errors,
-    warnings,
-    unmappedFields: [...unmapped].sort(),
-    counts: backupCounts(data),
-    data: errors.length === 0 ? data : null
-  };
-}
-
 // src/core/validation.ts
 function validateTransactionInput(input) {
   const errors = {};
@@ -14132,7 +13150,7 @@ function validateInvoicePaymentInput(input) {
 
 // src/App.tsx
 var jsx_runtime2 = __toESM(require_jsx_runtime());
-var PdfImportScreen = import_react.lazy(() => (__preload("1qktfgqc"), import("./chunk-1qktfgqc.js")).then((module) => ({
+var PdfImportScreen = import_react.lazy(() => (__preload("7aktjscn"), import("./chunk-7aktjscn.js")).then((module) => ({
   default: module.PdfImportScreen
 })));
 var COLORS = ["#16a34a", "#65a30d", "#14b8a6", "#0ea5e9", "#f59e0b", "#f43f5e", "#8b5cf6"];
@@ -15926,7 +14944,7 @@ function Dashboard({
   const reservedTotal = totalReservedCents(state.goals, state.goalMovements);
   const availableTotal = availableCents(realTotal, state.goals, state.goalMovements);
   const forecastAvailable = forecastTotal - reservedTotal;
-  const summary = monthSummary(month, state.transactions, personArg);
+  const summary = monthSummary(month, state.transactions, state.cards, personArg);
   const pendingTx = pendingTransactions(state.transactions, personArg).filter((tx) => !tx.cardId && monthKey(cashDate(tx)) === month);
   const obligations = invoiceObligations(state.cards, state.transactions, state.invoicePayments, todayLocalISO()).map((invoice) => {
     if (personArg === undefined) {
@@ -15938,7 +14956,7 @@ function Dashboard({
       amountCents: Math.min(share, invoice.remainingCents),
       personShare: true
     };
-  }).filter((entry) => entry.amountCents > 0 && monthKey(entry.invoice.dueDate) === month);
+  }).filter((entry) => entry.amountCents > 0 && entry.invoice.month === month);
   const pending = [
     ...pendingTx.map((tx) => ({ kind: "tx", date: cashDate(tx), tx })),
     ...obligations.map((entry) => ({
@@ -16548,13 +15566,16 @@ function TxRow({
 }) {
   const attachment = state.attachments.find((a) => a.linkType === "transaction" && a.linkId === tx.id);
   const today = todayLocalISO();
-  const overdue = tx.status === "pendente" && cashDate(tx) < today;
+  const cardForDue = tx.cardId ? state.cards.find((c) => c.id === tx.cardId) : undefined;
+  const invoiceDueDate = cardForDue ? cardInvoiceDueDate(cardForDue, tx) : null;
+  const overdue = tx.status === "pendente" && (invoiceDueDate ?? cashDate(tx)) < today;
   const route = tx.cardId ? nameOf(state.cards, tx.cardId) : tx.type === "transferencia" ? `${nameOf(state.accounts, tx.accountId)} → ${nameOf(state.accounts, tx.destinationAccountId)}` : nameOf(state.accounts, tx.accountId);
   const card = tx.cardId ? state.cards.find((c) => c.id === tx.cardId) : undefined;
-  const when = tx.status === "liquidado" ? tx.cardId ? `fatura paga em ${formatDateBR(tx.paymentDate ?? tx.competenceDate)}` : `liquidado em ${formatDateBR(tx.paymentDate ?? tx.competenceDate)}` : tx.cardId && card ? `fatura de ${formatMonthBR(invoiceMonthOf(card, tx))} · vence ${formatDateBR(tx.dueDate)}` : tx.dueDate ? tx.type === "despesa" ? `vence ${formatDateBR(tx.dueDate)}` : `previsto para ${formatDateBR(tx.dueDate)}` : `competência ${formatDateBR(tx.competenceDate)}`;
+  const when = tx.status === "liquidado" ? tx.cardId ? `fatura paga em ${formatDateBR(tx.paymentDate ?? tx.competenceDate)}` : `liquidado em ${formatDateBR(tx.paymentDate ?? tx.competenceDate)}` : tx.cardId && card ? `fatura de ${formatMonthBR(invoiceMonthOf(card, tx))} · vence ${formatDateBR(invoiceDueDate)}` : tx.dueDate ? tx.type === "despesa" ? `vence ${formatDateBR(tx.dueDate)}` : `previsto para ${formatDateBR(tx.dueDate)}` : `competência ${formatDateBR(tx.competenceDate)}`;
+  const purchaseDateShown = tx.purchaseDate ?? (card && monthKey(tx.competenceDate) !== invoiceMonthOf(card, tx) ? tx.competenceDate : null);
   const meta = [
     when,
-    tx.purchaseDate && tx.purchaseDate !== tx.competenceDate ? `compra em ${formatDateBR(tx.purchaseDate)}` : "",
+    purchaseDateShown && purchaseDateShown !== transactionDisplayDate(tx, state.cards) ? `compra em ${formatDateBR(purchaseDateShown)}` : "",
     nameOf(state.categories, tx.categoryId),
     nameOf(state.subcategories, tx.subcategoryId),
     nameOf(state.people, tx.personId),
@@ -16586,7 +15607,7 @@ function TxRow({
                 children: tx.description
               }),
               /* @__PURE__ */ jsx_runtime2.jsx("span", {
-                className: "mt-0.5 block truncate text-xs text-[var(--dim)]",
+                className: "mt-0.5 block line-clamp-2 text-xs text-[var(--dim)]",
                 children: meta
               })
             ]
@@ -16742,7 +15763,7 @@ function TransactionsList({
   ].filter(Boolean).length;
   const query = search.trim().toLowerCase();
   const items = state.transactions.filter((tx) => {
-    if (!allMonths && monthKey(tx.competenceDate) !== month)
+    if (!allMonths && transactionMonth(tx, state.cards) !== month)
       return false;
     if (typeFilter === "grupos" && !tx.groupId)
       return false;
@@ -16786,7 +15807,7 @@ function TransactionsList({
     }
     return true;
   }).slice().sort((a, b) => {
-    const byDate = b.competenceDate.localeCompare(a.competenceDate);
+    const byDate = transactionDisplayDate(b, state.cards).localeCompare(transactionDisplayDate(a, state.cards));
     if (byDate !== 0)
       return byDate;
     return b.amountCents - a.amountCents;
@@ -16795,11 +15816,12 @@ function TransactionsList({
   const expense = items.filter((tx) => tx.type === "despesa" && tx.status !== "cancelado").reduce((sum, tx) => sum + tx.amountCents, 0);
   const groups = [];
   for (const tx of items) {
+    const date = transactionDisplayDate(tx, state.cards);
     const last = groups[groups.length - 1];
-    if (last && last.date === tx.competenceDate)
+    if (last && last.date === date)
       last.items.push(tx);
     else
-      groups.push({ date: tx.competenceDate, items: [tx] });
+      groups.push({ date, items: [tx] });
   }
   const chips = [
     ["todas", "Todas"],
@@ -17647,7 +16669,7 @@ function TransactionForm({
                 "Cai na fatura de",
                 " ",
                 formatMonthBR(item?.invoiceMonth && competenceDate === item.competenceDate ? item.invoiceMonth : invoiceCycleFor(competenceDate, card.closingDay, card.dueDay).competenceMonth),
-                item?.purchaseDate ? ` · compra em ${formatDateBR(item.purchaseDate)}` : "",
+                item?.purchaseDate ? ` · compra em ${formatDateBR(item.purchaseDate)}` : item && monthKey(item.competenceDate) !== invoiceMonthOf(card, item) ? ` · compra em ${formatDateBR(item.competenceDate)}` : "",
                 "."
               ]
             }),
@@ -20020,7 +19042,7 @@ function BudgetScreen({
   const [confirmCopy, setConfirmCopy] = import_react.useState(false);
   const [confirmDelete, setConfirmDelete] = import_react.useState(null);
   const personArg = personFilterArg(personFilter);
-  const summaries = budgetSummary(month, state.budgets, state.transactions, personArg);
+  const summaries = budgetSummary(month, state.budgets, state.transactions, state.cards, personArg);
   const totals = budgetTotals(summaries);
   const previousMonth = shiftMonthKey(month, -1);
   const copyPlan = planBudgetCopy(state.budgets, previousMonth, month);
@@ -20584,7 +19606,7 @@ function BudgetForm({
   const [selectedCategory, setSelectedCategory] = import_react.useState(categoryId);
   const [amount, setAmount] = import_react.useState(existing ? centsToInput(existing.limitCents) : inherited ? centsToInput(inherited.limitCents) : "");
   const [error, setError] = import_react.useState("");
-  const spent = budgetSummary(month, state.budgets, state.transactions).find((entry) => entry.categoryId === selectedCategory);
+  const spent = budgetSummary(month, state.budgets, state.transactions, state.cards).find((entry) => entry.categoryId === selectedCategory);
   const submit = (event) => {
     event.preventDefault();
     const cents = parseBRLToCents(amount);
@@ -21335,20 +20357,26 @@ function BackupScreen({
           /* @__PURE__ */ jsx_runtime2.jsxs("p", {
             className: "mt-1 text-sm leading-relaxed text-[var(--dim)]",
             children: [
-              "Aceita backup da v2 (inclusive antigo, sem recorrências/metas) e backup do app original (v1). Primeiro vem a",
+              "Aceita backup da v2 (inclusive antigo, sem recorrências/metas), backup do app original (v1) e catálogo avulso de categorias com subcategorias aninhadas. Primeiro vem a",
               " ",
               /* @__PURE__ */ jsx_runtime2.jsx("strong", {
                 className: "text-[var(--text)]",
                 children: "prévia"
               }),
-              " com contagens e avisos; nada é gravado até você confirmar. A importação",
+              " com contagens e avisos; nada é gravado até você confirmar. Backup",
               " ",
               /* @__PURE__ */ jsx_runtime2.jsx("strong", {
                 className: "text-[var(--text)]",
                 children: "substitui todos os dados atuais"
               }),
               " ",
-              "pelos do arquivo, de uma vez — arquivo inválido não altera nada."
+              "pelos do arquivo; catálogo de categorias só",
+              " ",
+              /* @__PURE__ */ jsx_runtime2.jsx("strong", {
+                className: "text-[var(--text)]",
+                children: "mescla por nome"
+              }),
+              ", sem duplicar nem apagar nada. Arquivo inválido não altera nada."
             ]
           }),
           /* @__PURE__ */ jsx_runtime2.jsx(Field, {
@@ -21371,7 +20399,7 @@ function BackupScreen({
                   fileName || "arquivo",
                   " ·",
                   " ",
-                  analysis.source === "v2" ? "backup da v2" : analysis.source === "v1" ? "backup da v1 (app original)" : "formato não reconhecido"
+                  analysis.source === "v2" ? "backup da v2" : analysis.source === "v1" ? "backup da v1 (app original)" : analysis.source === "catalogo" ? "catálogo de categorias" : "formato não reconhecido"
                 ]
               }),
               analysis.errors.length > 0 && /* @__PURE__ */ jsx_runtime2.jsxs("div", {
@@ -21433,7 +20461,40 @@ function BackupScreen({
                   })
                 ]
               }),
-              analysis.data && /* @__PURE__ */ jsx_runtime2.jsxs(jsx_runtime2.Fragment, {
+              analysis.data && analysis.source === "catalogo" && /* @__PURE__ */ jsx_runtime2.jsxs(jsx_runtime2.Fragment, {
+                children: [
+                  /* @__PURE__ */ jsx_runtime2.jsxs("p", {
+                    className: "mt-4 text-sm leading-relaxed text-[var(--dim)]",
+                    children: [
+                      "Ao confirmar, as categorias e subcategorias acima são",
+                      " ",
+                      /* @__PURE__ */ jsx_runtime2.jsx("strong", {
+                        className: "text-[var(--text)]",
+                        children: "mescladas por nome"
+                      }),
+                      " ",
+                      "com as atuais: o que já existe é reaproveitado, sem duplicar e sem apagar lançamentos ou qualquer outro dado."
+                    ]
+                  }),
+                  /* @__PURE__ */ jsx_runtime2.jsx("button", {
+                    type: "button",
+                    disabled: busy,
+                    onClick: () => {
+                      if (!analysis.data)
+                        return;
+                      const data = analysis.data;
+                      run(() => api.importBackup({ source: "catalogo", data }), () => {
+                        setAnalysis(null);
+                        setConfirmed(false);
+                        onImported();
+                      });
+                    },
+                    className: "mt-3 w-full rounded-xl bg-[var(--accent)] px-4 py-3 font-bold text-[var(--on-accent)] disabled:opacity-40",
+                    children: "Mesclar categorias e subcategorias"
+                  })
+                ]
+              }),
+              analysis.data && analysis.source !== "catalogo" && /* @__PURE__ */ jsx_runtime2.jsxs(jsx_runtime2.Fragment, {
                 children: [
                   /* @__PURE__ */ jsx_runtime2.jsxs("p", {
                     className: "mt-4 text-sm leading-relaxed text-[var(--dim)]",

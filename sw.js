@@ -3,16 +3,16 @@
 // Os dados financeiros NÃO ficam aqui — ficam no IndexedDB do
 // aparelho e sobrevivem a atualizações destes arquivos.
 
-const CACHE = "financas-v2-533d0ad87453";
+const CACHE = "financas-v2-e7b66bd86b9d";
 const ARQUIVOS = [
   "./",
   "./index.html",
   "./manifest.webmanifest",
   "./css/app.css",
   "./js/app.js",
-  "./js/chunk-1qktfgqc.js",
-  "./js/chunk-6wwyjaey.js",
-  "./icons/apple-touch-icon.png",
+  "./js/chunk-0x0vzz5e.js",
+  "./js/chunk-7aktjscn.js",
+      "./icons/apple-touch-icon.png",
   "./icons/icon-192.png",
   "./icons/icon-512.png",
   "./icons/icon-maskable-512.png"
