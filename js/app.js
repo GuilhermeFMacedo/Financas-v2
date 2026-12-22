@@ -85,9 +85,10 @@ import {
   financingSchedule,
   anticipatableInstallments,
   distributeAnticipationDiscount,
-  groupSummary
-} from "./chunk-0x0vzz5e.js";
-__chunks(import.meta.url,["tb8m05r3","7aktjscn","0x0vzz5e"],[["./app.js",2],["./chunk-7aktjscn.js",2],["./chunk-0x0vzz5e.js"]],0);
+  groupSummary,
+  personIdForEntry
+} from "./chunk-mdm2s4r4.js";
+__chunks(import.meta.url,["m21wa40c","gm4ybn9v","mdm2s4r4"],[["./app.js",2],["./chunk-gm4ybn9v.js",2],["./chunk-mdm2s4r4.js"]],0);
 
 // ../../../../ts-spaces/financas-v2/node_modules/scheduler/cjs/scheduler.production.js
 var exports_scheduler_production = {};
@@ -12666,14 +12667,6 @@ var TrendingUp = createLucideIcon("TrendingUp", [
   ["polyline", { points: "16 7 22 7 22 13", key: "kwv8wd" }]
 ]);
 
-// ../../../../ts-spaces/financas-v2/node_modules/lucide-react/dist/esm/icons/users.js
-var Users = createLucideIcon("Users", [
-  ["path", { d: "M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2", key: "1yyitq" }],
-  ["circle", { cx: "9", cy: "7", r: "4", key: "nufk8" }],
-  ["path", { d: "M22 21v-2a4 4 0 0 0-3-3.87", key: "kshegd" }],
-  ["path", { d: "M16 3.13a4 4 0 0 1 0 7.75", key: "1da9ce" }]
-]);
-
 // ../../../../ts-spaces/financas-v2/node_modules/lucide-react/dist/esm/icons/wallet.js
 var Wallet = createLucideIcon("Wallet", [
   [
@@ -13150,7 +13143,7 @@ function validateInvoicePaymentInput(input) {
 
 // src/App.tsx
 var jsx_runtime2 = __toESM(require_jsx_runtime());
-var PdfImportScreen = import_react.lazy(() => (__preload("7aktjscn"), import("./chunk-7aktjscn.js")).then((module) => ({
+var PdfImportScreen = import_react.lazy(() => (__preload("gm4ybn9v"), import("./chunk-gm4ybn9v.js")).then((module) => ({
   default: module.PdfImportScreen
 })));
 var COLORS = ["#16a34a", "#65a30d", "#14b8a6", "#0ea5e9", "#f59e0b", "#f43f5e", "#8b5cf6"];
@@ -13226,7 +13219,6 @@ function App() {
   const [tab, setTab] = import_react.useState("inicio");
   const [notice, setNotice] = import_react.useState("");
   const [month, setMonth] = import_react.useState(monthKey(todayLocalISO()));
-  const [personFilter, setPersonFilter] = import_react.useState("");
   const [txForm, setTxForm] = import_react.useState(null);
   const [invoiceView, setInvoiceView] = import_react.useState(null);
   const [payTarget, setPayTarget] = import_react.useState(null);
@@ -13437,8 +13429,6 @@ function App() {
                 state,
                 month,
                 onMonthChange: setMonth,
-                personFilter,
-                onPersonFilterChange: setPersonFilter,
                 onNew: (type) => setTxForm({ item: null, initialType: type }),
                 onEdit: (tx) => setTxForm({ item: tx, initialType: tx.type }),
                 onGoTab: setTab,
@@ -13470,8 +13460,6 @@ function App() {
                 state,
                 month,
                 onMonthChange: setMonth,
-                personFilter,
-                onPersonFilterChange: setPersonFilter,
                 busy: actionMut.isPending,
                 onDefine: (categoryId) => setBudgetForm({ categoryId }),
                 onDelete: (categoryId) => run(() => api.deleteBudget({ categoryId, month })),
@@ -13825,12 +13813,11 @@ function App() {
                               ["Nova recorrência", Repeat, () => setRecurrenceForm({ item: null })],
                               ["Novo cartão", CreditCard, () => setForm({ kind: "card", item: null })],
                               ["Nova conta", Landmark, () => setForm({ kind: "account", item: null })],
-                              ["Nova pessoa", Users, () => setForm({ kind: "person", item: null })],
                               ["Nova categoria", Tag, () => setForm({ kind: "category", item: null })]
                             ].map(([label, Icon, onClick]) => /* @__PURE__ */ jsx_runtime2.jsxs("button", {
                               type: "button",
                               onClick,
-                              className: "flex items-center gap-2.5 rounded-2xl bg-[var(--surface)] px-4 py-3.5 text-left font-bold",
+                              className: `flex items-center gap-2.5 rounded-2xl bg-[var(--surface)] px-4 py-3.5 text-left font-bold ${label === "Nova categoria" ? "col-span-2" : ""}`,
                               children: [
                                 /* @__PURE__ */ jsx_runtime2.jsx("span", {
                                   className: "flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--surface-2)] text-[var(--accent)]",
@@ -13980,55 +13967,6 @@ function App() {
                               }),
                               state.cards.length === 0 && /* @__PURE__ */ jsx_runtime2.jsx(EmptyText, {
                                 text: "Nenhum cartão cadastrado ainda."
-                              })
-                            ]
-                          })
-                        ]
-                      }),
-                      /* @__PURE__ */ jsx_runtime2.jsxs("div", {
-                        children: [
-                          /* @__PURE__ */ jsx_runtime2.jsx(SectionTitle, {
-                            title: "Pessoas",
-                            actionLabel: "Nova pessoa",
-                            onAction: () => setForm({ kind: "person", item: null }),
-                            plus: true
-                          }),
-                          /* @__PURE__ */ jsx_runtime2.jsxs("div", {
-                            className: "space-y-2",
-                            children: [
-                              state.people.map((person) => /* @__PURE__ */ jsx_runtime2.jsxs("div", {
-                                className: "flex items-center justify-between rounded-2xl bg-[var(--surface)] px-4 py-3",
-                                children: [
-                                  /* @__PURE__ */ jsx_runtime2.jsxs("span", {
-                                    className: "flex items-center gap-2 font-semibold",
-                                    children: [
-                                      /* @__PURE__ */ jsx_runtime2.jsx(Users, {
-                                        size: 17,
-                                        className: "text-[var(--accent)]"
-                                      }),
-                                      person.name,
-                                      person.archived && /* @__PURE__ */ jsx_runtime2.jsx(ArchivedBadge, {})
-                                    ]
-                                  }),
-                                  /* @__PURE__ */ jsx_runtime2.jsx(RecordActions, {
-                                    name: person.name,
-                                    archived: person.archived,
-                                    onEdit: () => setForm({ kind: "person", item: person }),
-                                    onArchive: () => run(() => api.setArchived({
-                                      kind: "person",
-                                      id: person.id,
-                                      archived: !person.archived
-                                    })),
-                                    onDelete: () => setDeleteTarget({
-                                      kind: "person",
-                                      id: person.id,
-                                      name: person.name
-                                    })
-                                  })
-                                ]
-                              }, person.id)),
-                              state.people.length === 0 && /* @__PURE__ */ jsx_runtime2.jsx(EmptyText, {
-                                text: "Nenhuma pessoa cadastrada ainda."
                               })
                             ]
                           })
@@ -14354,13 +14292,6 @@ function App() {
         onClose: () => setForm(null),
         onSubmit: (values) => run(() => api.saveAccount(values), () => setForm(null))
       }, form.item?.id ?? "nova-conta"),
-      form?.kind === "person" && /* @__PURE__ */ jsx_runtime2.jsx(NameForm, {
-        title: form.item ? "Editar pessoa" : "Nova pessoa",
-        initial: form.item?.name ?? "",
-        busy: actionMut.isPending,
-        onClose: () => setForm(null),
-        onSubmit: (name) => run(() => api.savePerson({ id: form.item?.id ?? null, name }), () => setForm(null))
-      }, form.item?.id ?? "nova-pessoa"),
       form?.kind === "category" && /* @__PURE__ */ jsx_runtime2.jsx(CategoryForm, {
         item: form.item,
         busy: actionMut.isPending,
@@ -14725,8 +14656,6 @@ function countLinks(state, kind, id) {
   switch (kind) {
     case "account":
       return txs.filter((t) => t.accountId === id || t.destinationAccountId === id).length + state.cards.filter((c) => c.defaultAccountId === id).length + state.invoicePayments.filter((p) => p.accountId === id).length;
-    case "person":
-      return txs.filter((t) => t.personId === id).length;
     case "category":
       return txs.filter((t) => t.categoryId === id).length + state.subcategories.filter((s) => s.categoryId === id).length;
     case "subcategory":
@@ -14862,13 +14791,6 @@ function RecordActions({
 function nameOf(list, id) {
   return id ? list.find((item) => item.id === id)?.name ?? "" : "";
 }
-function personFilterArg(value) {
-  if (value === "")
-    return;
-  if (value === "sem")
-    return null;
-  return value;
-}
 function MonthNav({
   month,
   onChange,
@@ -14920,8 +14842,6 @@ function Dashboard({
   state,
   month,
   onMonthChange,
-  personFilter,
-  onPersonFilterChange,
   onNew,
   onEdit,
   onGoTab,
@@ -14935,7 +14855,6 @@ function Dashboard({
   onMoveGoal
 }) {
   const [balanceExpanded, setBalanceExpanded] = import_react.useState(false);
-  const personArg = personFilterArg(personFilter);
   const activeAccounts = state.accounts.filter((a) => !a.archived);
   const until = endOfMonthISO(month);
   const realTotal = activeAccounts.reduce((sum, a) => sum + accountRealBalance(a, state.transactions, state.invoicePayments), 0);
@@ -14944,31 +14863,19 @@ function Dashboard({
   const reservedTotal = totalReservedCents(state.goals, state.goalMovements);
   const availableTotal = availableCents(realTotal, state.goals, state.goalMovements);
   const forecastAvailable = forecastTotal - reservedTotal;
-  const summary = monthSummary(month, state.transactions, state.cards, personArg);
-  const pendingTx = pendingTransactions(state.transactions, personArg).filter((tx) => !tx.cardId && monthKey(cashDate(tx)) === month);
-  const obligations = invoiceObligations(state.cards, state.transactions, state.invoicePayments, todayLocalISO()).map((invoice) => {
-    if (personArg === undefined) {
-      return { invoice, amountCents: invoice.remainingCents, personShare: false };
-    }
-    const share = invoice.items.filter((tx) => (tx.personId ?? null) === personArg).reduce((sum, tx) => sum + tx.amountCents, 0);
-    return {
-      invoice,
-      amountCents: Math.min(share, invoice.remainingCents),
-      personShare: true
-    };
-  }).filter((entry) => entry.amountCents > 0 && entry.invoice.month === month);
+  const summary = monthSummary(month, state.transactions, state.cards);
+  const pendingTx = pendingTransactions(state.transactions).filter((tx) => !tx.cardId && monthKey(cashDate(tx)) === month);
+  const obligations = invoiceObligations(state.cards, state.transactions, state.invoicePayments, todayLocalISO()).map((invoice) => ({ invoice, amountCents: invoice.remainingCents })).filter((entry) => entry.amountCents > 0 && entry.invoice.month === month);
   const pending = [
     ...pendingTx.map((tx) => ({ kind: "tx", date: cashDate(tx), tx })),
     ...obligations.map((entry) => ({
       kind: "invoice",
       date: entry.invoice.dueDate,
       invoice: entry.invoice,
-      amountCents: entry.amountCents,
-      personShare: entry.personShare
+      amountCents: entry.amountCents
     }))
   ].sort((a, b) => a.date.localeCompare(b.date));
   const activeCards = state.cards.filter((c) => !c.archived);
-  const personLabel = personFilter === "" ? "todas as pessoas" : personFilter === "sem" ? "sem pessoa" : nameOf(state.people, personFilter);
   return /* @__PURE__ */ jsx_runtime2.jsxs("section", {
     className: "mt-5 space-y-5",
     children: [
@@ -14978,38 +14885,6 @@ function Dashboard({
           /* @__PURE__ */ jsx_runtime2.jsx(MonthNav, {
             month,
             onChange: onMonthChange
-          }),
-          /* @__PURE__ */ jsx_runtime2.jsxs("label", {
-            className: "mt-3 block",
-            children: [
-              /* @__PURE__ */ jsx_runtime2.jsx("span", {
-                className: "mb-1 block text-sm font-semibold",
-                children: "Pessoa"
-              }),
-              /* @__PURE__ */ jsx_runtime2.jsxs("select", {
-                "aria-label": "Filtrar dashboard por pessoa",
-                className: inputCls,
-                value: personFilter,
-                onChange: (e) => onPersonFilterChange(e.target.value),
-                children: [
-                  /* @__PURE__ */ jsx_runtime2.jsx("option", {
-                    value: "",
-                    children: "Todas as pessoas"
-                  }),
-                  state.people.map((person) => /* @__PURE__ */ jsx_runtime2.jsxs("option", {
-                    value: person.id,
-                    children: [
-                      person.name,
-                      person.archived ? " (arquivada)" : ""
-                    ]
-                  }, person.id)),
-                  /* @__PURE__ */ jsx_runtime2.jsx("option", {
-                    value: "sem",
-                    children: "Sem pessoa"
-                  })
-                ]
-              })
-            ]
           }),
           /* @__PURE__ */ jsx_runtime2.jsxs("div", {
             className: "mt-4 grid grid-cols-3 gap-2",
@@ -15102,12 +14977,9 @@ function Dashboard({
                   /* @__PURE__ */ jsx_runtime2.jsxs("span", {
                     className: "min-w-0",
                     children: [
-                      /* @__PURE__ */ jsx_runtime2.jsxs("span", {
+                      /* @__PURE__ */ jsx_runtime2.jsx("span", {
                         className: "block truncate text-xs text-[var(--dim)]",
-                        children: [
-                          "Resultado do mês",
-                          personFilter !== "" ? ` · ${personLabel}` : ""
-                        ]
+                        children: "Resultado do mês"
                       }),
                       /* @__PURE__ */ jsx_runtime2.jsx("span", {
                         className: "money mt-0.5 block text-lg font-bold leading-tight",
@@ -15144,7 +15016,7 @@ function Dashboard({
               /* @__PURE__ */ jsx_runtime2.jsxs("p", {
                 className: "text-xs leading-relaxed text-[var(--dim)]",
                 children: [
-                  "Saldo e previsto são globais, de todas as pessoas: nas contas menos o reservado em metas, que não é para utilizar. O previsto considera os lançamentos até o fim de ",
+                  "Saldo e previsto são globais: nas contas menos o reservado em metas, que não é para utilizar. O previsto considera os lançamentos até o fim de ",
                   formatMonthBR(month),
                   unattributed > 0 ? ` e inclui ${formatBRL(unattributed)} de faturas sem conta padrão` : "",
                   "."
@@ -15257,13 +15129,9 @@ function Dashboard({
                       formatMonthBR(month)
                     ]
                   }),
-                  /* @__PURE__ */ jsx_runtime2.jsxs("p", {
+                  /* @__PURE__ */ jsx_runtime2.jsx("p", {
                     className: "mt-0.5 text-xs leading-relaxed text-[var(--dim)]",
-                    children: [
-                      "Por competência, ",
-                      personLabel,
-                      " — o filtro de pessoa vale no resultado e nas pendências. Transferência não entra e guardar/retirar da reserva não é despesa nem receita."
-                    ]
+                    children: "Por competência. Transferência não entra e guardar/retirar da reserva não é despesa nem receita."
                   }),
                   /* @__PURE__ */ jsx_runtime2.jsxs("div", {
                     className: "mt-3 grid grid-cols-2 gap-3",
@@ -15378,7 +15246,7 @@ function Dashboard({
                             children: [
                               "vence ",
                               formatDateBR(entry.invoice.dueDate),
-                              entry.personShare ? ` · parte de ${personLabel} · restante total ${formatBRL(entry.invoice.remainingCents)}` : entry.invoice.paidCents > 0 ? ` · já pago ${formatBRL(entry.invoice.paidCents)} de ${formatBRL(entry.invoice.totalCents)}` : ""
+                              entry.invoice.paidCents > 0 ? ` · já pago ${formatBRL(entry.invoice.paidCents)} de ${formatBRL(entry.invoice.totalCents)}` : ""
                             ]
                           })
                         ]
@@ -15416,7 +15284,7 @@ function Dashboard({
                 ]
               }, `${entry.invoice.cardId}-${entry.invoice.month}`)),
               pending.length === 0 && /* @__PURE__ */ jsx_runtime2.jsx(EmptyText, {
-                text: `Nenhuma pendência em ${formatMonthBR(month)} para ${personLabel}.`
+                text: `Nenhuma pendência em ${formatMonthBR(month)}.`
               })
             ]
           })
@@ -15578,7 +15446,6 @@ function TxRow({
     purchaseDateShown && purchaseDateShown !== transactionDisplayDate(tx, state.cards) ? `compra em ${formatDateBR(purchaseDateShown)}` : "",
     nameOf(state.categories, tx.categoryId),
     nameOf(state.subcategories, tx.subcategoryId),
-    nameOf(state.people, tx.personId),
     route
   ].filter(Boolean).join(" · ");
   const isCredit = tx.type === "receita" || tx.amountCents < 0;
@@ -15751,13 +15618,11 @@ function TransactionsList({
   const [search, setSearch] = import_react.useState("");
   const [typeFilter, setTypeFilter] = import_react.useState("todas");
   const [statusFilter, setStatusFilter] = import_react.useState("");
-  const [personFilter, setPersonFilter] = import_react.useState("");
   const [accountFilter, setAccountFilter] = import_react.useState("");
   const [categoryFilter, setCategoryFilter] = import_react.useState("");
   const [showFilters, setShowFilters] = import_react.useState(false);
   const activeFilterCount = [
     statusFilter,
-    personFilter,
     accountFilter,
     categoryFilter
   ].filter(Boolean).length;
@@ -15774,11 +15639,6 @@ function TransactionsList({
     }
     if (statusFilter && tx.status !== statusFilter)
       return false;
-    if (personFilter === "sem" && tx.personId)
-      return false;
-    if (personFilter && personFilter !== "sem" && tx.personId !== personFilter) {
-      return false;
-    }
     if (accountFilter.startsWith("card:")) {
       if (tx.cardId !== accountFilter.slice(5))
         return false;
@@ -15798,7 +15658,6 @@ function TransactionsList({
         tx.groupLabel ?? "",
         nameOf(state.categories, tx.categoryId),
         nameOf(state.subcategories, tx.subcategoryId),
-        nameOf(state.people, tx.personId),
         nameOf(state.accounts, tx.accountId),
         nameOf(state.cards, tx.cardId)
       ].join(" ").toLowerCase();
@@ -15835,7 +15694,6 @@ function TransactionsList({
     setSearch("");
     setTypeFilter("todas");
     setStatusFilter("");
-    setPersonFilter("");
     setAccountFilter("");
     setCategoryFilter("");
   };
@@ -15887,7 +15745,7 @@ function TransactionsList({
                 className: `${inputCls} pl-9`,
                 value: search,
                 onChange: (e) => setSearch(e.target.value),
-                placeholder: "Buscar por descrição, categoria, pessoa…"
+                placeholder: "Buscar por descrição, categoria…"
               })
             ]
           }),
@@ -15951,29 +15809,6 @@ function TransactionsList({
                 })
               }),
               /* @__PURE__ */ jsx_runtime2.jsx(Field, {
-                label: "Pessoa",
-                children: /* @__PURE__ */ jsx_runtime2.jsxs("select", {
-                  "aria-label": "Filtrar por pessoa",
-                  className: inputCls,
-                  value: personFilter,
-                  onChange: (e) => setPersonFilter(e.target.value),
-                  children: [
-                    /* @__PURE__ */ jsx_runtime2.jsx("option", {
-                      value: "",
-                      children: "Todas"
-                    }),
-                    state.people.map((person) => /* @__PURE__ */ jsx_runtime2.jsx("option", {
-                      value: person.id,
-                      children: person.name
-                    }, person.id)),
-                    /* @__PURE__ */ jsx_runtime2.jsx("option", {
-                      value: "sem",
-                      children: "Sem pessoa"
-                    })
-                  ]
-                })
-              }),
-              /* @__PURE__ */ jsx_runtime2.jsx(Field, {
                 label: "Conta ou cartão",
                 children: /* @__PURE__ */ jsx_runtime2.jsxs("select", {
                   "aria-label": "Filtrar por conta ou cartão",
@@ -15999,27 +15834,30 @@ function TransactionsList({
                   ]
                 })
               }),
-              /* @__PURE__ */ jsx_runtime2.jsx(Field, {
-                label: "Categoria",
-                children: /* @__PURE__ */ jsx_runtime2.jsxs("select", {
-                  "aria-label": "Filtrar por categoria",
-                  className: inputCls,
-                  value: categoryFilter,
-                  onChange: (e) => setCategoryFilter(e.target.value),
-                  children: [
-                    /* @__PURE__ */ jsx_runtime2.jsx("option", {
-                      value: "",
-                      children: "Todas"
-                    }),
-                    state.categories.map((category) => /* @__PURE__ */ jsx_runtime2.jsx("option", {
-                      value: category.id,
-                      children: category.name
-                    }, category.id)),
-                    /* @__PURE__ */ jsx_runtime2.jsx("option", {
-                      value: "sem",
-                      children: "Sem categoria"
-                    })
-                  ]
+              /* @__PURE__ */ jsx_runtime2.jsx("div", {
+                className: "col-span-2",
+                children: /* @__PURE__ */ jsx_runtime2.jsx(Field, {
+                  label: "Categoria",
+                  children: /* @__PURE__ */ jsx_runtime2.jsxs("select", {
+                    "aria-label": "Filtrar por categoria",
+                    className: inputCls,
+                    value: categoryFilter,
+                    onChange: (e) => setCategoryFilter(e.target.value),
+                    children: [
+                      /* @__PURE__ */ jsx_runtime2.jsx("option", {
+                        value: "",
+                        children: "Todas"
+                      }),
+                      state.categories.map((category) => /* @__PURE__ */ jsx_runtime2.jsx("option", {
+                        value: category.id,
+                        children: category.name
+                      }, category.id)),
+                      /* @__PURE__ */ jsx_runtime2.jsx("option", {
+                        value: "sem",
+                        children: "Sem categoria"
+                      })
+                    ]
+                  })
                 })
               }),
               /* @__PURE__ */ jsx_runtime2.jsx("button", {
@@ -16117,7 +15955,7 @@ var TYPE_STYLE = {
     onAccent: "#052e1f",
     soft: "#34d3991f",
     banner: "Dinheiro que entra",
-    bannerDetail: "Só o essencial: valor, quem recebeu, conta e data."
+    bannerDetail: "Só o essencial: valor, conta e data."
   },
   despesa: {
     accent: "#fb7185",
@@ -16186,7 +16024,7 @@ function TransactionForm({
   const activeAccounts = state.accounts.filter((a) => !a.archived);
   const activeCards = state.cards.filter((c) => !c.archived);
   const accountOptions = state.accounts.filter((a) => !a.archived || a.id === item?.accountId || a.id === item?.destinationAccountId);
-  const peopleOptions = state.people.filter((p) => !p.archived || p.id === item?.personId);
+  const entryPersonId = personIdForEntry(state.people, item ? item.personId : undefined);
   const categoryOptions = state.categories.filter((c) => !c.archived || c.id === item?.categoryId);
   const [type, setType] = import_react.useState(item?.type ?? initialType);
   const [method, setMethod] = import_react.useState(isCard ? "cartao" : initialMethod ?? "conta");
@@ -16197,7 +16035,6 @@ function TransactionForm({
   const [dueDate, setDueDate] = import_react.useState(item?.dueDate ?? "");
   const [status, setStatus] = import_react.useState(item?.status ?? "liquidado");
   const [paymentDate, setPaymentDate] = import_react.useState(item?.paymentDate ?? todayLocalISO());
-  const [personId, setPersonId] = import_react.useState(item?.personId ?? "");
   const [categoryId, setCategoryId] = import_react.useState(item?.categoryId ?? "");
   const [subcategoryId, setSubcategoryId] = import_react.useState(item?.subcategoryId ?? "");
   const [accountId, setAccountId] = import_react.useState(item?.accountId ?? activeAccounts[0]?.id ?? "");
@@ -16234,8 +16071,6 @@ function TransactionForm({
         setCategoryId("");
         setSubcategoryId("");
       }
-      if (next === "transferencia")
-        setPersonId("");
     }
     if (next === "transferencia" && destinationId === accountId) {
       const other = activeAccounts.find((a) => a.id !== accountId);
@@ -16267,7 +16102,7 @@ function TransactionForm({
         purchaseDate,
         installmentCount: cardCount,
         cardId: cardIdSel,
-        personId: personId || null,
+        personId: entryPersonId,
         categoryId: categoryId || null,
         subcategoryId: subcategoryId || null
       });
@@ -16290,7 +16125,7 @@ function TransactionForm({
         installmentCount: financingCount,
         firstDueDate,
         accountId,
-        personId: personId || null,
+        personId: entryPersonId,
         categoryId: categoryId || null,
         subcategoryId: subcategoryId || null
       });
@@ -16304,7 +16139,7 @@ function TransactionForm({
       dueDate: status === "pendente" ? singleDate || null : null,
       paymentDate: status === "liquidado" ? singleDate || null : null,
       status,
-      personId: personId || null,
+      personId: entryPersonId,
       categoryId: item?.type === "receita" ? item.categoryId : null,
       subcategoryId: item?.type === "receita" ? item.subcategoryId : null,
       accountId: accountId || null,
@@ -16332,7 +16167,7 @@ function TransactionForm({
       dueDate: status === "pendente" ? dueDate || null : item?.dueDate ?? null,
       paymentDate: status === "liquidado" ? paymentDate || null : null,
       status,
-      personId: personId || null,
+      personId: entryPersonId,
       categoryId: categoryId || null,
       subcategoryId: subcategoryId || null,
       accountId: isCard ? null : accountId || null,
@@ -16395,28 +16230,6 @@ function TransactionForm({
       value: description,
       onChange: (e) => setDescription(e.target.value),
       placeholder: type === "receita" ? "Ex.: Salário" : type === "despesa" ? method === "financiamento" && !item ? "Ex.: Financiamento do carro" : "Ex.: Mercado" : "Ex.: Reserva do mês"
-    })
-  });
-  const personField = (label) => /* @__PURE__ */ jsx_runtime2.jsx(Field, {
-    label,
-    children: /* @__PURE__ */ jsx_runtime2.jsxs("select", {
-      "aria-label": label,
-      className: inputCls,
-      value: personId,
-      onChange: (e) => setPersonId(e.target.value),
-      children: [
-        /* @__PURE__ */ jsx_runtime2.jsx("option", {
-          value: "",
-          children: "Sem pessoa"
-        }),
-        peopleOptions.map((person) => /* @__PURE__ */ jsx_runtime2.jsxs("option", {
-          value: person.id,
-          children: [
-            person.name,
-            person.archived ? " (arquivada)" : ""
-          ]
-        }, person.id))
-      ]
     })
   });
   const categoryFields = /* @__PURE__ */ jsx_runtime2.jsxs("div", {
@@ -16593,7 +16406,6 @@ function TransactionForm({
           children: [
             amountField,
             descriptionField(false),
-            personField("Quem recebeu"),
             accountField("Conta onde entrou"),
             /* @__PURE__ */ jsx_runtime2.jsx(StatusChoice, {
               label: "Situação",
@@ -16649,7 +16461,6 @@ function TransactionForm({
           children: [
             amountField,
             descriptionField(false),
-            personField("Quem gastou"),
             categoryFields,
             !isCard && accountField("Conta de onde sai"),
             /* @__PURE__ */ jsx_runtime2.jsx(Field, {
@@ -16819,7 +16630,6 @@ function TransactionForm({
                 onChange: (e) => setCardInstallments(e.target.value)
               })
             }),
-            personField("Quem gastou"),
             categoryFields,
             cardPlan && selectedCard && /* @__PURE__ */ jsx_runtime2.jsxs("div", {
               className: "rounded-2xl bg-[var(--surface-2)] px-4 py-3",
@@ -16920,7 +16730,6 @@ function TransactionForm({
               ]
             }),
             accountField("Conta de débito"),
-            personField("Quem paga"),
             categoryFields,
             financingPlan && amountCents !== null && /* @__PURE__ */ jsx_runtime2.jsxs("div", {
               className: "rounded-2xl bg-[var(--surface-2)] px-4 py-3",
@@ -17687,7 +17496,7 @@ function NameForm({
         /* @__PURE__ */ jsx_runtime2.jsx(Field, {
           label: "Nome",
           children: /* @__PURE__ */ jsx_runtime2.jsx("input", {
-            ...FIELDS.savePerson.name,
+            ...FIELDS.saveSubcategory.name,
             "aria-label": "Nome",
             className: inputCls,
             value: name,
@@ -18233,18 +18042,7 @@ function InvoicesScreen({
   const used = cardUsedLimit(card, state.transactions, state.invoicePayments);
   const obligations = invoiceObligations([card], state.transactions, state.invoicePayments, today);
   const nextObligation = obligations.find((entry) => entry.month !== month);
-  const byPerson = new Map;
-  for (const tx of invoice.items) {
-    const key = tx.personId ?? null;
-    const list = byPerson.get(key) ?? [];
-    list.push(tx);
-    byPerson.set(key, list);
-  }
-  const personGroups = [...byPerson.entries()].map(([personId, items]) => ({
-    personId,
-    items: items.slice().sort((a, b) => a.competenceDate.localeCompare(b.competenceDate)),
-    subtotalCents: items.reduce((sum, tx) => sum + tx.amountCents, 0)
-  })).sort((a, b) => b.subtotalCents - a.subtotalCents);
+  const invoiceItems = invoice.items.slice().sort((a, b) => (a.purchaseDate ?? a.competenceDate).localeCompare(b.purchaseDate ?? b.competenceDate));
   const payments = state.invoicePayments.filter((payment) => payment.cardId === card.id && payment.competenceMonth === month).slice().sort((a, b) => b.paymentDate.localeCompare(a.paymentDate));
   return /* @__PURE__ */ jsx_runtime2.jsxs("section", {
     className: "mt-6 space-y-5",
@@ -18488,36 +18286,16 @@ function InvoicesScreen({
             ]
           }),
           /* @__PURE__ */ jsx_runtime2.jsxs("div", {
-            className: "space-y-4",
+            className: "space-y-2",
             children: [
-              personGroups.map((group) => /* @__PURE__ */ jsx_runtime2.jsxs("div", {
-                children: [
-                  /* @__PURE__ */ jsx_runtime2.jsxs("div", {
-                    className: "mb-2 flex items-center justify-between px-1 text-sm",
-                    children: [
-                      /* @__PURE__ */ jsx_runtime2.jsx("span", {
-                        className: "font-semibold text-[var(--dim)]",
-                        children: group.personId ? nameOf(state.people, group.personId) : "Sem pessoa"
-                      }),
-                      /* @__PURE__ */ jsx_runtime2.jsx("span", {
-                        className: "money font-bold",
-                        children: formatBRL(group.subtotalCents)
-                      })
-                    ]
-                  }),
-                  /* @__PURE__ */ jsx_runtime2.jsx("div", {
-                    className: "space-y-2",
-                    children: group.items.map((tx) => /* @__PURE__ */ jsx_runtime2.jsx(TxRow, {
-                      state,
-                      tx,
-                      onEdit,
-                      onDelete,
-                      onAnticipate,
-                      onOpenAttachment: (item) => onOpenAttachment("transaction", item.id, item.description)
-                    }, tx.id))
-                  })
-                ]
-              }, group.personId ?? "sem-pessoa")),
+              invoiceItems.map((tx) => /* @__PURE__ */ jsx_runtime2.jsx(TxRow, {
+                state,
+                tx,
+                onEdit,
+                onDelete,
+                onAnticipate,
+                onOpenAttachment: (item) => onOpenAttachment("transaction", item.id, item.description)
+              }, tx.id)),
               invoice.items.length === 0 && /* @__PURE__ */ jsx_runtime2.jsx(EmptyText, {
                 text: `Nenhuma compra na fatura de ${formatMonthBR(month)} do ${card.name}. Use as setas para navegar entre os meses.`
               })
@@ -19031,8 +18809,6 @@ function BudgetScreen({
   state,
   month,
   onMonthChange,
-  personFilter,
-  onPersonFilterChange,
   busy,
   onDefine,
   onDelete,
@@ -19041,14 +18817,12 @@ function BudgetScreen({
   const [expanded, setExpanded] = import_react.useState(null);
   const [confirmCopy, setConfirmCopy] = import_react.useState(false);
   const [confirmDelete, setConfirmDelete] = import_react.useState(null);
-  const personArg = personFilterArg(personFilter);
-  const summaries = budgetSummary(month, state.budgets, state.transactions, state.cards, personArg);
+  const summaries = budgetSummary(month, state.budgets, state.transactions, state.cards);
   const totals = budgetTotals(summaries);
   const previousMonth = shiftMonthKey(month, -1);
   const copyPlan = planBudgetCopy(state.budgets, previousMonth, month);
   const summarizedIds = new Set(summaries.map((entry) => entry.categoryId));
   const idleCategories = state.categories.filter((category) => !category.archived && !summarizedIds.has(category.id));
-  const personLabel = personFilter === "" ? "casa inteira" : personFilter === "sem" ? "sem pessoa" : nameOf(state.people, personFilter);
   return /* @__PURE__ */ jsx_runtime2.jsxs("section", {
     className: "mt-6 space-y-5",
     children: [
@@ -19083,46 +18857,6 @@ function BudgetScreen({
               month,
               onChange: onMonthChange
             })
-          }),
-          /* @__PURE__ */ jsx_runtime2.jsxs("label", {
-            className: "mt-3 block",
-            children: [
-              /* @__PURE__ */ jsx_runtime2.jsx("span", {
-                className: "mb-1 block text-sm font-semibold",
-                children: "Pessoa"
-              }),
-              /* @__PURE__ */ jsx_runtime2.jsxs("select", {
-                "aria-label": "Filtrar orçamento por pessoa",
-                className: inputCls,
-                value: personFilter,
-                onChange: (e) => onPersonFilterChange(e.target.value),
-                children: [
-                  /* @__PURE__ */ jsx_runtime2.jsx("option", {
-                    value: "",
-                    children: "Todas as pessoas (casa inteira)"
-                  }),
-                  state.people.map((person) => /* @__PURE__ */ jsx_runtime2.jsxs("option", {
-                    value: person.id,
-                    children: [
-                      person.name,
-                      person.archived ? " (arquivada)" : ""
-                    ]
-                  }, person.id)),
-                  /* @__PURE__ */ jsx_runtime2.jsx("option", {
-                    value: "sem",
-                    children: "Sem pessoa"
-                  })
-                ]
-              })
-            ]
-          }),
-          personFilter !== "" && /* @__PURE__ */ jsx_runtime2.jsxs("p", {
-            className: "mt-2 rounded-[20px] bg-[var(--surface-2)] px-4 py-3 text-sm leading-relaxed text-[var(--warn)]",
-            children: [
-              "Recorte ativo: o gasto mostrado é só de ",
-              personLabel,
-              "; a meta continua sendo a da casa inteira, e cada categoria mostra também o gasto total da casa."
-            ]
           }),
           /* @__PURE__ */ jsx_runtime2.jsxs("button", {
             type: "button",
@@ -19175,13 +18909,9 @@ function BudgetScreen({
               /* @__PURE__ */ jsx_runtime2.jsxs("div", {
                 className: "rounded-2xl bg-[var(--surface-2)] p-3",
                 children: [
-                  /* @__PURE__ */ jsx_runtime2.jsxs("p", {
+                  /* @__PURE__ */ jsx_runtime2.jsx("p", {
                     className: "text-xs text-[var(--dim)]",
-                    children: [
-                      "Gasto (",
-                      personLabel,
-                      ")"
-                    ]
+                    children: "Gasto"
                   }),
                   /* @__PURE__ */ jsx_runtime2.jsx("p", {
                     className: "money mt-1 text-lg font-bold text-[var(--expense)]",
@@ -19366,18 +19096,6 @@ function BudgetScreen({
                       children: formatBRL(entry.openCents)
                     }),
                     entry.categoryId ? " — defina uma meta para acompanhar." : " — despesa sem categoria não tem meta."
-                  ]
-                }),
-                personFilter !== "" && /* @__PURE__ */ jsx_runtime2.jsxs("p", {
-                  className: "mt-1 text-xs text-[var(--dim)]",
-                  children: [
-                    "Gasto da casa inteira nesta categoria:",
-                    " ",
-                    formatBRL(entry.householdSpentCents),
-                    " (o valor acima é só de",
-                    " ",
-                    personLabel,
-                    ")."
                   ]
                 }),
                 entry.subcategories.length > 0 && /* @__PURE__ */ jsx_runtime2.jsxs(jsx_runtime2.Fragment, {
@@ -20922,7 +20640,6 @@ function RecurrencesScreen({
                             formatDateBR(recurrence.startDate),
                             recurrence.endDate ? ` até ${formatDateBR(recurrence.endDate)}` : " · sem fim definido",
                             route ? ` · ${route}` : "",
-                            nameOf(state.people, recurrence.personId) ? ` · ${nameOf(state.people, recurrence.personId)}` : "",
                             nameOf(state.categories, recurrence.categoryId) ? ` · ${nameOf(state.categories, recurrence.categoryId)}` : ""
                           ]
                         })
@@ -21073,7 +20790,6 @@ function RecurrenceForm({
   const [type, setType] = import_react.useState(item?.type ?? "despesa");
   const [description, setDescription] = import_react.useState(item?.description ?? "");
   const [amount, setAmount] = import_react.useState(item ? centsToInput(item.amountCents) : "");
-  const [personId, setPersonId] = import_react.useState(item?.personId ?? "");
   const [categoryId, setCategoryId] = import_react.useState(item?.categoryId ?? "");
   const [subcategoryId, setSubcategoryId] = import_react.useState(item?.subcategoryId ?? "");
   const [method, setMethod] = import_react.useState(item?.cardId ? "cartao" : "conta");
@@ -21145,7 +20861,7 @@ function RecurrenceForm({
       type,
       description: description.trim(),
       amountCents: cents,
-      personId: personId || null,
+      personId: personIdForEntry(state.people, item ? item.personId : undefined),
       categoryId: type === "despesa" ? categoryId || null : null,
       subcategoryId: type === "despesa" ? subcategoryId || null : null,
       accountId: type === "despesa" && method === "cartao" ? null : accountId,
@@ -21224,25 +20940,6 @@ function RecurrenceForm({
               })
             })
           ]
-        }),
-        /* @__PURE__ */ jsx_runtime2.jsx(Field, {
-          label: "Pessoa",
-          children: /* @__PURE__ */ jsx_runtime2.jsxs("select", {
-            "aria-label": "Pessoa da recorrência",
-            className: inputCls,
-            value: personId,
-            onChange: (e) => setPersonId(e.target.value),
-            children: [
-              /* @__PURE__ */ jsx_runtime2.jsx("option", {
-                value: "",
-                children: "Sem pessoa"
-              }),
-              state.people.filter((person) => !person.archived || person.id === personId).map((person) => /* @__PURE__ */ jsx_runtime2.jsx("option", {
-                value: person.id,
-                children: person.name
-              }, person.id))
-            ]
-          })
         }),
         type === "despesa" && /* @__PURE__ */ jsx_runtime2.jsxs(jsx_runtime2.Fragment, {
           children: [
@@ -21938,6 +21635,76 @@ function GoalMovementForm({
   });
 }
 
+// src/atualizacao.ts
+var CHAVE_RECARGA = "financas-v2:recarga-por-atualizacao";
+var INTERVALO_MINIMO_CHECAGEM_MS = 1e4;
+var JANELA_ANTI_LOOP_MS = 60000;
+var INTERVALO_CHECAGEM_PERIODICA_MS = 60 * 60 * 1000;
+function registrarAtualizacaoAutomatica() {
+  if (!("serviceWorker" in navigator))
+    return;
+  const tinhaControlador = Boolean(navigator.serviceWorker.controller);
+  let recarregando = false;
+  navigator.serviceWorker.addEventListener("controllerchange", () => {
+    if (!tinhaControlador || recarregando)
+      return;
+    try {
+      const ultima = Number(sessionStorage.getItem(CHAVE_RECARGA) ?? 0);
+      if (Date.now() - ultima < JANELA_ANTI_LOOP_MS)
+        return;
+      sessionStorage.setItem(CHAVE_RECARGA, String(Date.now()));
+    } catch {}
+    recarregando = true;
+    window.location.reload();
+  });
+  const registrar = async () => {
+    let registro;
+    try {
+      registro = await navigator.serviceWorker.register("./sw.js", {
+        updateViaCache: "none"
+      });
+    } catch {
+      return;
+    }
+    let ultimaChecagem = 0;
+    const verificar = () => {
+      const agora = Date.now();
+      if (agora - ultimaChecagem < INTERVALO_MINIMO_CHECAGEM_MS)
+        return;
+      ultimaChecagem = agora;
+      registro.update().catch(() => {
+        return;
+      });
+    };
+    verificar();
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "visible")
+        verificar();
+    });
+    window.addEventListener("focus", verificar);
+    window.addEventListener("online", verificar);
+    window.setInterval(verificar, INTERVALO_CHECAGEM_PERIODICA_MS);
+    if (registro.waiting) {
+      registro.waiting.postMessage({ type: "SKIP_WAITING" });
+    }
+    registro.addEventListener("updatefound", () => {
+      const novo = registro.installing;
+      if (!novo)
+        return;
+      novo.addEventListener("statechange", () => {
+        if (novo.state === "installed" && navigator.serviceWorker.controller) {
+          novo.postMessage({ type: "SKIP_WAITING" });
+        }
+      });
+    });
+  };
+  if (document.readyState === "complete") {
+    registrar();
+  } else {
+    window.addEventListener("load", () => void registrar(), { once: true });
+  }
+}
+
 // src/main.tsx
 var jsx_runtime3 = __toESM(require_jsx_runtime());
 var queryClient = new QueryClient({
@@ -21950,13 +21717,7 @@ if (navigator.storage?.persist) {
     return;
   });
 }
-if ("serviceWorker" in navigator) {
-  window.addEventListener("load", () => {
-    navigator.serviceWorker.register("./sw.js").catch(() => {
-      return;
-    });
-  });
-}
+registrarAtualizacaoAutomatica();
 var rootElement = document.getElementById("root");
 if (!rootElement) {
   throw new Error("missing root element");
